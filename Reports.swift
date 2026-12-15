@@ -2,17 +2,19 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct Line:View {
+    @Environment(\.panelPalette) private var palette
     let label:String, value:String
     init(_ label:String,_ value:String) { self.label = label; self.value = value }
     var body:some View {
         HStack {
-            Text(label).foregroundStyle(moss)
+            Text(label).foregroundStyle(palette.moss)
             Spacer()
             Text(value).monospacedDigit().fontWeight(.medium).lineLimit(1).minimumScaleFactor(0.65)
         }.font(.callout)
     }
 }
 struct Receipt:View {
+    @Environment(\.panelPalette) private var palette
     let entry:Entry
     let safe:Bool
     var body:some View {
@@ -22,7 +24,7 @@ struct Receipt:View {
                 Label("日进",systemImage:"sun.horizon.fill").font(.headline)
                 Spacer()
                 Text(dateKey(e.start)).monospacedDigit()
-            }.foregroundStyle(moss)
+            }.foregroundStyle(palette.moss)
             rule
             Text(e.kind.rawValue+" · 计时小票").font(.headline)
             Text(safe || e.kind == .extra ? duration(e.seconds):cash(e.amount)).font(.system(size:34,weight:.medium,design:.rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
@@ -33,13 +35,13 @@ struct Receipt:View {
                 Line("团队估算 · \(e.people) 人",cash(e.team))
             }
             rule
-            Text(e.kind == .meeting ? "会散了，结论可以明天再看。" : e.kind == .extra ? "电脑也想早点回家。":"歇一会儿，也算今天的收获。").font(.callout).foregroundStyle(moss)
+            Text(e.kind == .meeting ? "会散了，结论可以明天再看。" : e.kind == .extra ? "电脑也想早点回家。":"歇一会儿，也算今天的收获。").font(.callout).foregroundStyle(palette.moss)
             HStack(spacing:2) {
-                ForEach(0..<49,id:\.self){ i in Rectangle().fill(ink.opacity(0.72)).frame(width:CGFloat(1+(i*i+e.seconds)%4),height:17) }
+                ForEach(0..<49,id:\.self){ i in Rectangle().fill(palette.ink.opacity(0.72)).frame(width:CGFloat(1+(i*i+e.seconds)%4),height:17) }
             }.accessibilityHidden(true)
-        }.padding(20).frame(width:296).foregroundStyle(ink).background(paper)
+        }.padding(20).frame(width:296).foregroundStyle(palette.ink).background(palette.paper)
     }
-    var rule:some View { Path { p in p.move(to:.zero); p.addLine(to:.init(x:256,y:0)) }.stroke(moss.opacity(0.45),style:.init(lineWidth:1,dash:[4,4])).frame(height:1) }
+    var rule:some View { Path { p in p.move(to:.zero); p.addLine(to:.init(x:256,y:0)) }.stroke(palette.moss.opacity(0.45),style:.init(lineWidth:1,dash:[4,4])).frame(height:1) }
 }
 @MainActor func receiptPNG(_ e:Entry,safe:Bool)->Data? {
     let renderer = ImageRenderer(content:Receipt(entry:e,safe:safe).fixedSize().environment(\.colorScheme,.light))
@@ -48,14 +50,15 @@ struct Receipt:View {
     return NSBitmapImageRep(cgImage:cg).representation(using:.png,properties:[:])
 }
 struct ReceiptPage:View {
+    @Environment(\.panelPalette) private var palette
     let app:Controller, entry:Entry
     @State var safe = true
     @State var status = ""
     var body:some View {
         VStack(spacing:13) {
-            SectionTitle(name:"本次小结",close:app.home)
+            SectionTitle(name:"本次小结",back:app.back)
             if entry.kind != .extra {
-                Text("个人收益 "+cash(entry.amount)+" · 已计入今日").font(.callout).foregroundStyle(moss)
+                Text("个人收益 "+cash(entry.amount)+" · 已计入今日").font(.callout).foregroundStyle(palette.moss)
             }
             Receipt(entry:entry,safe:safe).clipShape(RoundedRectangle(cornerRadius:13)).shadow(color:.black.opacity(0.10),radius:6,y:3)
             HStack {
@@ -64,8 +67,8 @@ struct ReceiptPage:View {
                 Button("复制"){ export(false) }
                 Button("存为 PNG"){ export(true) }
             }
-            Text(status.isEmpty ? "仅导出上方票面，隐藏金额时同时移除换算和团队成本。":status).font(.caption).foregroundStyle(moss).fixedSize(horizontal:false,vertical:true)
-        }.padding(20).frame(width:344).background(paper).foregroundStyle(ink).tint(moss)
+            Text(status.isEmpty ? "仅导出上方票面，隐藏金额时同时移除换算和团队成本。":status).font(.caption).foregroundStyle(palette.moss).fixedSize(horizontal:false,vertical:true)
+        }.padding(20).frame(width:344).background(palette.paper).foregroundStyle(palette.ink).tint(palette.moss)
     }
     func export(_ save:Bool) {
         guard !app.hidden, let data = receiptPNG(entry,safe:safe) else { status = "生成失败"; return }
@@ -86,13 +89,14 @@ struct ReceiptPage:View {
     }
 }
 struct Reports:View {
+    @Environment(\.panelPalette) private var palette
     @ObservedObject var app:Controller
     @State var tab:Int
     @State var day:String
     var keys:[String] { app.books.keys.sorted() }
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
-            SectionTitle(name:"日进手记",close:app.home)
+            SectionTitle(name:"日进手记",back:app.back)
             Picker("",selection:$tab) {
                 Text("日结").tag(0)
                 Text("年度").tag(1)
@@ -109,8 +113,8 @@ struct Reports:View {
             }
             Spacer(minLength:0)
             Divider()
-            Text("只汇总本机有记录的日期。收入按排班估算，活动仅含已结束计时，未记录不代表未发生。").font(.caption).foregroundStyle(moss).fixedSize(horizontal:false,vertical:true)
-        }.padding(21).frame(width:352,height:510).background(paper).foregroundStyle(ink).tint(moss)
+            Text("只汇总本机有记录的日期。收入按排班估算，活动仅含已结束计时，未记录不代表未发生。").font(.caption).foregroundStyle(palette.moss).fixedSize(horizontal:false,vertical:true)
+        }.padding(21).frame(width:352,height:510).background(palette.paper).foregroundStyle(palette.ink).tint(palette.moss)
     }
     func tickets(_ entries:[Entry])->some View {
         ScrollView {
@@ -128,7 +132,7 @@ struct Reports:View {
                             Spacer()
                             Text(hm(e.start)+" · "+duration(e.seconds)).monospacedDigit()
                             Image(systemName:"chevron.right")
-                        }.padding(12).background(moss.opacity(0.08),in:RoundedRectangle(cornerRadius:10))
+                        }.padding(12).background(palette.moss.opacity(0.08),in:RoundedRectangle(cornerRadius:10))
                     }.buttonStyle(.plain)
                 }
             }.frame(maxWidth:.infinity)

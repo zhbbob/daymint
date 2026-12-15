@@ -58,6 +58,16 @@ import SwiftUI
                 save(Plan(salary:"15000"))
                 precondition(item.button!.title.contains("¥"))
                 print("home",pop.contentSize)
+                settings()
+                let settingsPage = pop.contentViewController
+                options()
+                back()
+                precondition(pop.contentViewController === settingsPage)
+                edit()
+                save(plan)
+                precondition(pop.contentViewController === settingsPage)
+                back()
+                precondition(live)
                 cycle()
                 precondition(mode == .month && item.button!.title.contains("¥"))
                 schedule()
@@ -232,18 +242,32 @@ import SwiftUI
     }
     func show() {
         guard let b = item.button else { return }
-        if ready { home() } else { edit() }
+        if ready { home() } else { parents.removeAll(); pop.contentViewController = nil; edit() }
         NSApp.activate(ignoringOtherApps:true)
         pop.show(relativeTo:b.bounds,of:b,preferredEdge:.minY)
         pop.contentViewController?.view.window?.makeKey()
     }
+    private var parents: [NSViewController] = []
     func present<V:View>(_ v:V) {
+        if let current = pop.contentViewController { parents.append(current) }
         live = v is Home
-        let vc = NSHostingController(rootView:v.fixedSize())
+        install(NSHostingController(rootView:PanelColors(app:self,content:v).fixedSize()))
+    }
+    private func install(_ vc:NSViewController) {
         pop.contentViewController = vc
         pop.contentSize = vc.view.fittingSize
     }
-    func home(){ present(Home(app:self)) }
+    func back() {
+        guard let parent = parents.popLast() else { home(); return }
+        live = parents.isEmpty && ready
+        install(parent)
+    }
+    func home(){
+        parents.removeAll()
+        pop.contentViewController = nil
+        present(Home(app:self))
+    }
+    func settings() { guard !hidden else { return }; present(SettingsHome(app:self)) }
     func cycle() {
         mode = mode == .today ? .month : mode == .month ? .time : .today
         prefs.set(mode.rawValue,forKey:"mode")
@@ -262,7 +286,7 @@ import SwiftUI
         plan = value
         prefs.set(try? JSONEncoder().encode(value),forKey:"plan")
         tick()
-        home()
+        if parents.isEmpty { home() } else { back() }
     }
     func privacy() {
         result = nil
@@ -284,7 +308,7 @@ import SwiftUI
         w.isMovableByWindowBackground = true
         w.hidesOnDeactivate = false
         w.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
-        w.contentView = NSHostingView(rootView:Mini(app:self))
+        w.contentView = NSHostingView(rootView:PanelColors(app:self,content:Mini(app:self)))
         w.setFrameAutosaveName("DaymintMini")
         panel = w
         w.orderFrontRegardless()
@@ -347,11 +371,6 @@ if CommandLine.arguments.contains("--preview") {
         capture(Reports(app:controller,tab:n,day:sampleDay.id),"report"+String(n))
     }
     capture(ReceiptPage(app:controller,entry:testEntry),"export")
-    for (n,scene) in Landscape.allCases.enumerated() {
-        controller.life.theme = scene
-        capture(Home(app:controller),"scene"+String(n))
-    }
-    controller.life.theme = nil
     capture(Home(app:controller),"home")
     NSApp.appearance = NSAppearance(named:.darkAqua)
     window.appearance = NSApp.appearance

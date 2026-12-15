@@ -1,41 +1,24 @@
 import SwiftUI
 
 struct Studio:View {
+    @Environment(\.panelPalette) private var palette
     @ObservedObject var app:Controller
     @State var page:Int
     @State var draft:Lifestyle
     var body:some View {
         VStack(alignment:.leading,spacing:15) {
-            SectionTitle(name:"我的日进",close:app.home)
-            Picker("",selection:$page) {
-                Text("外观").tag(0)
-                Text("日常").tag(1)
-                Text("时薪").tag(2)
-            }.labelsHidden().pickerStyle(.segmented)
+            SectionTitle(name:["面板外观","日常","时薪与会议"][page],back:app.back)
             if page == 0 { scenery }
             if page == 1 { routine }
             if page == 2 { money }
-            Divider()
-            HStack {
-                Button("菜单栏显示"){ app.options() }
-                Spacer()
-                Button("薪资与排班"){ app.edit() }
-            }.buttonStyle(.plain).foregroundStyle(moss)
-        }.padding(21).frame(width:356).foregroundStyle(ink).background(paper).tint(moss)
+        }.padding(21).frame(width:356).foregroundStyle(palette.ink).background(palette.paper).tint(palette.moss)
         .onChange(of:draft) { _,d in app.updateLife(d) }
     }
     var scenery:some View {
         Group {
-            Picker("主题",selection:$draft.theme) {
-                Text("关闭").tag(nil as Landscape?)
-                Divider()
-                ForEach(Landscape.allCases,id:\.self) { item in
-                    Text(item.rawValue).tag(Optional(item))
-                }
-            }
-            if let theme = draft.theme {
-                ThemePrint(scene:theme).frame(height:76).clipShape(RoundedRectangle(cornerRadius:10))
-            }
+            Picker("面板配色",selection:Binding(get:{ draft.palette ?? .sage },set:{ draft.palette = $0 })) {
+                ForEach(PanelPalette.allCases,id:\.self){ Text($0.rawValue).tag($0) }
+            }.pickerStyle(.segmented)
             Picker("明暗",selection:$draft.light) { ForEach(Light.allCases,id:\.self){Text($0.rawValue)} }
         }
     }
@@ -51,10 +34,10 @@ struct Studio:View {
             if draft.payday > 0 {
                 Picker("遇到周末",selection:$draft.adjust) { ForEach(ShiftPay.allCases,id:\.self){Text($0.rawValue)} }
                 Toggle("替换菜单栏的「跟随面板」为发薪倒计时",isOn:$draft.showPayday)
-                Text("短月取最后一天，只按周末调整。").font(.caption).foregroundStyle(moss)
+                Text("短月取最后一天，只按周末调整。").font(.caption).foregroundStyle(palette.moss)
             }
             if let o = app.outlook {
-                Text(o.breakText+"  ·  "+o.paydayText).font(.callout.bold()).foregroundStyle(moss)
+                Text(o.breakText+"  ·  "+o.paydayText).font(.callout.bold()).foregroundStyle(palette.moss)
                 if let n = o.untilPay, n > 0 { Text("发薪日前还有 \(o.shiftsToPay) 个班次，含今天未完成的班次。").font(.caption) }
             }
         }
@@ -71,13 +54,13 @@ struct Studio:View {
                     Text("预计净时薪  "+cash(draft.netHourly(p,extra:overtime))+" / 时").font(.headline)
                     Text("日薪 "+cash(p.daily)+"，已记录加班 "+duration(overtime))
                     Text(p.earned >= draft.costs ? "今天已回本":"距回本还差 "+cash(draft.costs-p.earned))
-                }.font(.caption).foregroundStyle(moss)
+                }.font(.caption).foregroundStyle(palette.moss)
             }
             Text("日薪扣除开销后，除以排班、通勤和已计加班总时长。").font(.caption)
             Divider()
             Stepper("参会人数（含自己）  \(draft.people)",value:$draft.people,in:1...999)
             number("人均时薪（元）",value:$draft.hourly)
-            Text("人均时薪填 0 可关闭会议成本估算。结束时保存本场参数，修改不影响过往记录。").font(.caption).foregroundStyle(moss)
+            Text("人均时薪填 0 可关闭会议成本估算。结束时保存本场参数，修改不影响过往记录。").font(.caption).foregroundStyle(palette.moss)
         }
     }
     func number(_ label:String,value:Binding<Double>)->some View {
@@ -85,5 +68,31 @@ struct Studio:View {
     }
     func number(_ label:String,value:Binding<Int>)->some View {
         HStack { Text(label); Spacer(); TextField("0",value:Binding(get:{value.wrappedValue},set:{ value.wrappedValue = min(1440,max(0,$0)) }),format:.number).frame(width:92).multilineTextAlignment(.trailing) }
+    }
+}
+
+struct SettingsHome: View {
+    @Environment(\.panelPalette) private var palette
+    @ObservedObject var app: Controller
+    var body: some View {
+        VStack(alignment:.leading,spacing:6) {
+            SectionTitle(name:"设置",back:app.back)
+            row("薪资与工时","clock",app.edit)
+            row("本月排班","calendar",app.schedule)
+            Divider()
+            row("菜单栏与硬通货","menubar.rectangle",app.options)
+            row("面板外观","paintpalette"){ app.studio(0) }
+            row("日常与发薪","bell"){ app.studio(1) }
+            row("时薪与会议","person.2"){ app.studio(2) }
+            Divider()
+            Toggle("桌面悬浮窗",isOn:Binding(get:{app.pinned},set:{_ in app.pin()}))
+            Button("退出日进"){ NSApp.terminate(nil) }.buttonStyle(.plain).padding(.top,6)
+        }.padding(20).frame(width:344).foregroundStyle(palette.ink).background(palette.paper).tint(palette.moss)
+    }
+    func row(_ label:String,_ icon:String,_ action:@escaping ()->Void)->some View {
+        Button(action:action) {
+            HStack { Label(label,systemImage:icon); Spacer(); Image(systemName:"chevron.right").font(.caption) }
+                .padding(.vertical,6).contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 }

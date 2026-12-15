@@ -16,7 +16,7 @@ cache="$(mktemp -d)"
 trap 'rm -rf -- "$cache"' EXIT
 out="$bundle/Contents"
 mkdir -p "$out/MacOS" "$out/Resources"
-xcrun swiftc -module-cache-path "$cache" -target arm64-apple-macosx14.0 Pay.swift Views.swift Extras.swift Moments.swift Journal.swift Studio.swift Reports.swift Theme.swift main.swift -o "$out/MacOS/Daymint"
+xcrun swiftc -module-cache-path "$cache" -target arm64-apple-macosx14.0 Pay.swift Views.swift Extras.swift Moments.swift Journal.swift Studio.swift Reports.swift Palette.swift main.swift -o "$out/MacOS/Daymint"
 cat > "$out/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -24,8 +24,8 @@ cat > "$out/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>in.huib.daymint</string>
 <key>CFBundleExecutable</key><string>Daymint</string>
 <key>CFBundleIconFile</key><string>Daymint.icns</string>
-<key>CFBundleVersion</key><string>7</string>
-<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>8</string>
+<key>CFBundleShortVersionString</key><string>1.1</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>

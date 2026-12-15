@@ -6,6 +6,18 @@ struct Plan: Codable {
     var days = Set(2...6)
     var start = 540, end = 1080, lunch = 720, back = 780
     var rest = true
+    struct Dinner: Codable {
+        var enabled = false
+        var start = 1080
+        var end = 1140
+    }
+    var dinner: Dinner?
+    private var breaks: [(name: String, start: Int, end: Int)] {
+        var periods: [(String, Int, Int)] = []
+        if rest { periods.append(("午休中", lunch, back)) }
+        if let dinner, dinner.enabled { periods.append(("晚餐休息中", dinner.start, dinner.end)) }
+        return periods
+    }
     // Optional for compatibility with 1.0 preferences.
     var overrides: [String:Bool]?
     var wish:String?
@@ -33,6 +45,12 @@ struct Plan: Codable {
         if days.isEmpty { return "至少选择一个工作日" }
         if start >= end { return "下班时间须晚于上班时间" }
         if rest && !(start < lunch && lunch < back && back < end) { return "午休须在班内，结束时间须晚于开始时间" }
+        if let dinner, dinner.enabled {
+            if !(start < dinner.start && dinner.start < dinner.end && dinner.end <= end) {
+                return "晚餐休息须在班内，结束时间须晚于开始时间"
+            }
+            if rest && dinner.start < back { return "晚餐休息须排在午休之后" }
+        }
         return nil
     }
     func value(_ date: Date, calendar c: Calendar = .current) -> Pay {
@@ -40,13 +58,20 @@ struct Plan: Codable {
         let now = parts.hour! * 3600 + parts.minute! * 60 + parts.second!
         let m = month(date,calendar:c)
         let work = m.shifts[m.today-1].work
-        let paused = rest && (lunch*60..<back*60).contains(now)
-        let total = (end-start-(rest ? back-lunch : 0))*60
-        let elapsed = work ? min(max(now-start*60,0),(end-start)*60) - (rest ? min(max(now-lunch*60,0),(back-lunch)*60) : 0) : 0
+        let periods = breaks
+        let pause = periods.first { $0.start*60 <= now && now < $0.end*60 }
+        let total = (end - start - periods.reduce(0) { $0 + $1.end - $1.start }) * 60
+        let restElapsed = periods.reduce(0) { $0 + min(max(now - $1.start*60, 0), ($1.end-$1.start)*60) }
+        let elapsed = work ? min(max(now-start*60,0),(end-start)*60) - restElapsed : 0
         let count = m.count
         let daily = count == 0 ? 0 : hourly ? amount * Double(total)/3600 : amount/Double(count)
-        let state = !work ? "休息日" : now < start*60 ? "未开工" : now >= end*60 ? "已下班" : paused ? "午休中" : "计薪中"
-        let note = !work ? "今天，安心休息" : now < start*60 ? "\(clock(start)) 开始计薪" : now >= end*60 ? "今天辛苦了" : paused ? "\(clock(back)) 继续计薪" : "距下班 " + duration(end*60-now)
+        let state = !work ? "休息日" : now < start*60 ? "未开工" : now >= end*60 ? "已下班" : pause?.name ?? "计薪中"
+        let note: String
+        if !work { note = "今天，安心休息" }
+        else if now < start*60 { note = "\(clock(start)) 开始计薪" }
+        else if now >= end*60 { note = "今天辛苦了" }
+        else if let pause { note = clock(pause.end) + (pause.end == end ? " 下班" : " 继续计薪") }
+        else { note = "距下班 " + duration(end*60-now) }
         return Pay(daily:daily, total:total, elapsed:elapsed, count:count, state:state, note:note, month:m, countdown:work ? duration(max(0,end*60-now)) : "休息日")
     }
 }
@@ -63,6 +88,7 @@ enum Mode:String, CaseIterable {
     case today = "今日已赚", month = "本月累计", time = "距下班"
 }
 struct Pay {
+    var onBreak: Bool { state == "午休中" || state == "晚餐休息中" }
     let daily:Double, total:Int, elapsed:Int, count:Int, state:String, note:String
     let month:Month, countdown:String
     var monthly:Double { (daily*Double(month.completed)+earned).roundedToCents }
@@ -135,7 +161,7 @@ extension Pay {
         return earned + min(Double(total-elapsed),max(0,dt))*rate
     }
     func nextUnit(price:Double)->Int? {
-        guard rate > 0, price > 0, state == "计薪中" || state == "午休中" else { return nil }
+        guard rate > 0, price > 0, state == "计薪中" || onBreak else { return nil }
         let target = (floor(earned/price+1e-10)+1)*price
         guard target <= daily+1e-9 else { return nil }
         return max(1,Int(ceil((target-earned)/rate-1e-8)))
@@ -147,6 +173,7 @@ extension Pay {
         switch state {
         case "休息日": return "今天的待办，只有好好休息。"
         case "未开工": return "还没到点，先慢慢吃个早饭。"
+        case "晚餐休息中": return "晚饭慢慢吃，饭后也歇一会儿。"
         case "午休中": return "午休暂停计薪，吃饭不用赶。"
         case "已下班": return activity == .extra ? "再坐一会儿，时薪可要打折了。" : "今天的工资已赚满，剩下的时间归你。"
         default: break
@@ -167,8 +194,8 @@ extension Pay {
     }
 }
 
-enum Landscape:String, CaseIterable,Codable {
-    case hills = "远山", sea = "海岸", rail = "列车", forest = "森林", city = "城市", moon = "月球", pixel = "像素小镇"
+enum PanelPalette:String, CaseIterable,Codable {
+    case sage = "青瓷", blue = "雾蓝", clay = "陶土", graphite = "石墨"
 }
 enum Light:String,CaseIterable,Codable {
     case system = "跟随系统", day = "浅色", night = "深色", auto = "随排班"
@@ -180,8 +207,7 @@ enum ShiftPay:String,CaseIterable,Codable {
     case same = "当天", early = "周五提前", late = "周一顺延"
 }
 struct Lifestyle:Codable,Equatable {
-    // Version 2.0 used scene, cat and animate. Start without artwork on migration.
-    var theme:Landscape?
+    var palette:PanelPalette?
     var light = Light.system
     var voice = Voice.dry
     var celebrate = true
@@ -289,7 +315,7 @@ extension Pay {
         if voice == .dry { return aside(activity:activity,format:format,hidden:hidden) }
         let gentle = voice == .gentle
         if state == "休息日" { return gentle ? "今天不赶时间，慢慢来。" : "今天谁都别想叫我开会。" }
-        if state == "午休中" { return gentle ? "好好吃饭，眼睛也歇一歇。" : "先吃饱，再对齐。" }
+        if onBreak { return gentle ? "好好吃饭，眼睛也歇一歇。" : "先吃饱，再对齐。" }
         if state == "未开工" { return gentle ? "早上好，给自己一点时间。" : "人到了，工位还在开机。" }
         if state == "已下班" { return gentle ? "今天辛苦了，早点回家。" : "到点了，撤！" }
         if activity == .meeting { return gentle ? "开了这么久，喝口水吧。" : "这事能发条消息说吗？" }

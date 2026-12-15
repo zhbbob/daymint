@@ -106,12 +106,21 @@ import Foundation
  assert(at("15:00:00").milestone(since:at("14:59:59")) == nil)
  let legacy = #"{"scene":"列车","light":"深色","voice":"温柔","cat":true,"animate":true,"celebrate":false,"payday":15,"adjust":"当天","commute":80,"costs":10,"people":4,"hourly":50,"showPayday":false}"#
  var migrated = try! JSONDecoder().decode(Lifestyle.self,from:Data(legacy.utf8))
- assert(migrated.theme == nil && migrated.light == .night && migrated.payday == 15 && migrated.commute == 80 && !migrated.celebrate)
- for selection in Landscape.allCases.map(Optional.some)+[nil] {
-    migrated.theme = selection
+ assert(migrated.palette == nil && migrated.light == .night && migrated.payday == 15 && migrated.commute == 80 && !migrated.celebrate)
+ for selection in PanelPalette.allCases.map(Optional.some)+[nil] {
+    migrated.palette = selection
     let restored = try! JSONDecoder().decode(Lifestyle.self,from:JSONEncoder().encode(migrated))
     assert(restored == migrated)
  }
+ p = Plan(salary:"100",hourly:true)
+ p.end = 1260
+ p.dinner = Plan.Dinner(enabled:true,start:1080,end:1140)
+ assert(p.error == nil && at("18:00:00").onBreak)
+ assert(at("18:59:59").earned == 800 && at("19:00:00").elapsed == 28800)
+ assert(!at("19:00:00").onBreak && at("21:00:00").earned == 1000)
+ assert(meeting.seconds(p,until:d("19:10:00")) == 19200)
+ p.dinner?.start = 760
+ assert(p.error != nil)
  print("All checks passed")
  }
 }
