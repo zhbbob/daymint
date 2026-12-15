@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+# Homebrew links this file from its bin directory to the installed formula.
+script="$0"
+while [ -L "$script" ]; do
+  directory="$(CDPATH= cd -- "$(dirname -- "$script")" && pwd -P)"
+  target="$(readlink "$script")"
+  case "$target" in
+    /*) script="$target" ;;
+    *) script="$directory/$target" ;;
+  esac
+done
+prefix="$(CDPATH= cd -- "$(dirname -- "$script")/.." && pwd -P)"
+exec /usr/bin/open -a "$prefix/libexec/日进.app" "$@"

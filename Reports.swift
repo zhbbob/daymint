@@ -1,0 +1,176 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct Line:View {
+    let label:String, value:String
+    init(_ label:String,_ value:String) { self.label = label; self.value = value }
+    var body:some View {
+        HStack {
+            Text(label).foregroundStyle(moss)
+            Spacer()
+            Text(value).monospacedDigit().fontWeight(.medium).lineLimit(1).minimumScaleFactor(0.65)
+        }.font(.callout)
+    }
+}
+struct Receipt:View {
+    let entry:Entry
+    let safe:Bool
+    var body:some View {
+        let e = entry
+        VStack(spacing:13) {
+            HStack {
+                Label("日进",systemImage:"sun.horizon.fill").font(.headline)
+                Spacer()
+                Text(dateKey(e.start)).monospacedDigit()
+            }.foregroundStyle(moss)
+            rule
+            Text(e.kind.rawValue+" · 计时小票").font(.headline)
+            Text(safe || e.kind == .extra ? duration(e.seconds):cash(e.amount)).font(.system(size:34,weight:.medium,design:.rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+            if !safe && e.kind != .extra { Line("折合",e.unit+String(format:" %.2f",e.amount/e.price)) }
+            Line("起止时间",hm(e.start)+" – "+hm(e.end))
+            Line(e.kind == .extra ? "加班时长":"计薪时长",duration(e.seconds))
+            if !safe && e.kind == .meeting && e.hourly > 0 {
+                Line("团队估算 · \(e.people) 人",cash(e.team))
+            }
+            rule
+            Text(e.kind == .meeting ? "会散了，结论可以明天再看。" : e.kind == .extra ? "电脑也想早点回家。":"歇一会儿，也算今天的收获。").font(.callout).foregroundStyle(moss)
+            HStack(spacing:2) {
+                ForEach(0..<49,id:\.self){ i in Rectangle().fill(ink.opacity(0.72)).frame(width:CGFloat(1+(i*i+e.seconds)%4),height:17) }
+            }.accessibilityHidden(true)
+        }.padding(20).frame(width:296).foregroundStyle(ink).background(paper)
+    }
+    var rule:some View { Path { p in p.move(to:.zero); p.addLine(to:.init(x:256,y:0)) }.stroke(moss.opacity(0.45),style:.init(lineWidth:1,dash:[4,4])).frame(height:1) }
+}
+@MainActor func receiptPNG(_ e:Entry,safe:Bool)->Data? {
+    let renderer = ImageRenderer(content:Receipt(entry:e,safe:safe).fixedSize().environment(\.colorScheme,.light))
+    renderer.scale = 3
+    guard let cg = renderer.cgImage else { return nil }
+    return NSBitmapImageRep(cgImage:cg).representation(using:.png,properties:[:])
+}
+struct ReceiptPage:View {
+    let app:Controller, entry:Entry
+    @State var safe = true
+    @State var status = ""
+    var body:some View {
+        VStack(spacing:13) {
+            SectionTitle(name:"本次小结",close:app.home)
+            if entry.kind != .extra {
+                Text("个人收益 "+cash(entry.amount)+" · 已计入今日").font(.callout).foregroundStyle(moss)
+            }
+            Receipt(entry:entry,safe:safe).clipShape(RoundedRectangle(cornerRadius:13)).shadow(color:.black.opacity(0.10),radius:6,y:3)
+            HStack {
+                Toggle("隐藏小票金额",isOn:$safe)
+                Spacer()
+                Button("复制"){ export(false) }
+                Button("存为 PNG"){ export(true) }
+            }
+            Text(status.isEmpty ? "仅导出上方票面，隐藏金额时同时移除换算和团队成本。":status).font(.caption).foregroundStyle(moss).fixedSize(horizontal:false,vertical:true)
+        }.padding(20).frame(width:344).background(paper).foregroundStyle(ink).tint(moss)
+    }
+    func export(_ save:Bool) {
+        guard !app.hidden, let data = receiptPNG(entry,safe:safe) else { status = "生成失败"; return }
+        if !save {
+            NSPasteboard.general.clearContents()
+            status = NSPasteboard.general.setData(data,forType:.png) ? "小票已复制":"复制失败"
+            return
+        }
+        let dialog = NSSavePanel()
+        dialog.allowedContentTypes = [.png]
+        dialog.nameFieldStringValue = "日进-"+dateKey(entry.start)+"-"+hm(entry.start).replacingOccurrences(of:":",with:"")+".png"
+        app.pop.behavior = .applicationDefined
+        defer { app.pop.behavior = .transient }
+        if dialog.runModal() == .OK, let url = dialog.url {
+            do { try data.write(to:url,options:.atomic); status = "已保存 "+url.lastPathComponent }
+            catch { status = error.localizedDescription }
+        }
+    }
+}
+struct Reports:View {
+    @ObservedObject var app:Controller
+    @State var tab:Int
+    @State var day:String
+    var keys:[String] { app.books.keys.sorted() }
+    var body:some View {
+        VStack(alignment:.leading,spacing:14) {
+            SectionTitle(name:"日进手记",close:app.home)
+            Picker("",selection:$tab) {
+                Text("日结").tag(0)
+                Text("年度").tag(1)
+                Text("小票").tag(2)
+            }.pickerStyle(.segmented).labelsHidden()
+            if tab == 1 {
+                annual
+            } else {
+                Picker("日期",selection:$day) { ForEach(keys.reversed(),id:\.self){ Text($0) } }
+                if let b = app.books[day] {
+                    if tab == 0 { daily(b) }
+                    else { tickets(b.entries) }
+                }
+            }
+            Spacer(minLength:0)
+            Divider()
+            Text("只汇总本机有记录的日期。收入按排班估算，活动仅含已结束计时，未记录不代表未发生。").font(.caption).foregroundStyle(moss).fixedSize(horizontal:false,vertical:true)
+        }.padding(21).frame(width:352,height:510).background(paper).foregroundStyle(ink).tint(moss)
+    }
+    func tickets(_ entries:[Entry])->some View {
+        ScrollView {
+            VStack(spacing:12) {
+                if entries.isEmpty {
+                    Image(systemName:"receipt").font(.largeTitle).padding(.top,70)
+                    Text("当天还没有小票")
+                    Text("结束一次计时后，就能在这里找到它。").font(.caption)
+                }
+                ForEach(entries.reversed()) { e in
+                    Button { app.receipt(e) } label:{
+                        HStack {
+                            Image(systemName:e.kind.icon).frame(width:23)
+                            Text(e.kind.rawValue)
+                            Spacer()
+                            Text(hm(e.start)+" · "+duration(e.seconds)).monospacedDigit()
+                            Image(systemName:"chevron.right")
+                        }.padding(12).background(moss.opacity(0.08),in:RoundedRectangle(cornerRadius:10))
+                    }.buttonStyle(.plain)
+                }
+            }.frame(maxWidth:.infinity)
+        }
+    }
+    func daily(_ b:DayBook)->some View {
+        let current = day == dateKey(app.now)
+        let p = app.plan.value(app.now)
+        let earnings = current ? p.earned:b.daily
+        return Group {
+            Text(cash(earnings)).font(.system(size:34,weight:.medium,design:.rounded)).lineLimit(1).minimumScaleFactor(0.5)
+            Line(current ? "截至现在 · 计薪":"排班时长",duration(current ? p.elapsed:b.scheduled))
+            Divider()
+            ForEach(Activity.allCases,id:\.self){ kind in Line(kind.rawValue,duration(b.seconds(kind))) }
+            Line("带薪休息收益",cash(b.paidRest))
+            Line("会议收益",cash(b.paidMeetings))
+            if current && b.scheduled > 0 {
+                Line("预计净时薪",cash(app.life.netHourly(p,extra:b.seconds(.extra))))
+            }
+        }
+    }
+    var annual:some View {
+        let year = String(day.prefix(4))
+        let list = keys.filter{$0.hasPrefix(year)}.compactMap { app.books[$0] }
+        let items = list.flatMap(\.entries)
+        let meetings = items.filter{$0.kind == .meeting}
+        let today = dateKey(app.now)
+        let years = Array(Set(keys.map { String($0.prefix(4)) })).sorted()
+        let amount = list.reduce(0.0){ $0+($1.id == today ? app.plan.value(app.now).earned:$1.daily) }
+        return Group {
+            Picker("年份",selection:Binding(get:{year},set:{ y in day = keys.last(where:{$0.hasPrefix(y)}) ?? day })) { ForEach(years,id:\.self){ Text($0) } }
+            Text(cash(amount)).font(.system(size:33,weight:.medium,design:.rounded)).lineLimit(1).minimumScaleFactor(0.5)
+            Line("有记录的排班日","\(list.filter{$0.scheduled>0}.count) 天")
+            Divider()
+            Line("会议 · \(meetings.count) 场",duration(meetings.reduce(0){$0+$1.seconds}))
+            Line("会议收益",cash(list.reduce(0){$0+$1.paidMeetings}))
+            Line("摸鱼与放空",duration(list.reduce(0){$0+$1.seconds(.breakTime)+$1.seconds(.relax)}))
+            Line("带薪休息收益",cash(list.reduce(0){$0+$1.paidRest}))
+            Line("无偿加班",duration(list.reduce(0){$0+$1.seconds(.extra)}))
+            if let longest = items.filter({$0.kind == .breakTime}).max(by:{$0.seconds<$1.seconds}) {
+                Line("最长摸鱼 · "+dateKey(longest.start),duration(longest.seconds))
+            }
+        }
+    }
+}

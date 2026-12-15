@@ -1,0 +1,89 @@
+import SwiftUI
+
+struct Studio:View {
+    @ObservedObject var app:Controller
+    @State var page:Int
+    @State var draft:Lifestyle
+    var body:some View {
+        VStack(alignment:.leading,spacing:15) {
+            SectionTitle(name:"我的日进",close:app.home)
+            Picker("",selection:$page) {
+                Text("外观").tag(0)
+                Text("日常").tag(1)
+                Text("时薪").tag(2)
+            }.labelsHidden().pickerStyle(.segmented)
+            if page == 0 { scenery }
+            if page == 1 { routine }
+            if page == 2 { money }
+            Divider()
+            HStack {
+                Button("菜单栏显示"){ app.options() }
+                Spacer()
+                Button("薪资与排班"){ app.edit() }
+            }.buttonStyle(.plain).foregroundStyle(moss)
+        }.padding(21).frame(width:356).foregroundStyle(ink).background(paper).tint(moss)
+        .onChange(of:draft) { _,d in app.updateLife(d) }
+    }
+    var scenery:some View {
+        Group {
+            Picker("主题",selection:$draft.theme) {
+                Text("关闭").tag(nil as Landscape?)
+                Divider()
+                ForEach(Landscape.allCases,id:\.self) { item in
+                    Text(item.rawValue).tag(Optional(item))
+                }
+            }
+            if let theme = draft.theme {
+                ThemePrint(scene:theme).frame(height:76).clipShape(RoundedRectangle(cornerRadius:10))
+            }
+            Picker("明暗",selection:$draft.light) { ForEach(Light.allCases,id:\.self){Text($0.rawValue)} }
+        }
+    }
+    var routine:some View {
+        Group {
+            Picker("语气",selection:$draft.voice) { ForEach(Voice.allCases,id:\.self){Text($0.rawValue)} }.pickerStyle(.segmented)
+            Toggle("收入里程碑与下班庆祝",isOn:$draft.celebrate)
+            Divider()
+            Picker("每月发薪",selection:$draft.payday) {
+                Text("不显示").tag(0)
+                ForEach(1...31,id:\.self){ Text("\($0) 日") }
+            }
+            if draft.payday > 0 {
+                Picker("遇到周末",selection:$draft.adjust) { ForEach(ShiftPay.allCases,id:\.self){Text($0.rawValue)} }
+                Toggle("替换菜单栏的「跟随面板」为发薪倒计时",isOn:$draft.showPayday)
+                Text("短月取最后一天，只按周末调整。").font(.caption).foregroundStyle(moss)
+            }
+            if let o = app.outlook {
+                Text(o.breakText+"  ·  "+o.paydayText).font(.callout.bold()).foregroundStyle(moss)
+                if let n = o.untilPay, n > 0 { Text("发薪日前还有 \(o.shiftsToPay) 个班次，含今天未完成的班次。").font(.caption) }
+            }
+        }
+    }
+    var money:some View {
+        let p = app.plan.value(app.now)
+        let running = app.moment.flatMap { $0.kind == .extra ? $0.seconds(app.plan,until:app.now):0 } ?? 0
+        let overtime = (app.books[dateKey(app.now)]?.seconds(.extra) ?? 0)+running
+        return Group {
+            number("往返通勤（分钟）",value:$draft.commute)
+            number("每日必要开销（元）",value:$draft.costs)
+            if p.state != "休息日" {
+                VStack(alignment:.leading,spacing:8) {
+                    Text("预计净时薪  "+cash(draft.netHourly(p,extra:overtime))+" / 时").font(.headline)
+                    Text("日薪 "+cash(p.daily)+"，已记录加班 "+duration(overtime))
+                    Text(p.earned >= draft.costs ? "今天已回本":"距回本还差 "+cash(draft.costs-p.earned))
+                }.font(.caption).foregroundStyle(moss)
+            }
+            Text("日薪扣除开销后，除以排班、通勤和已计加班总时长。").font(.caption)
+            Divider()
+            Stepper("参会人数（含自己）  \(draft.people)",value:$draft.people,in:1...999)
+            number("人均时薪（元）",value:$draft.hourly)
+            Text("人均时薪填 0 可关闭会议成本估算。结束时保存本场参数，修改不影响过往记录。").font(.caption).foregroundStyle(moss)
+        }
+    }
+    func number(_ label:String,value:Binding<Double>)->some View {
+        HStack { Text(label); Spacer(); TextField("0",value:Binding(get:{value.wrappedValue},set:{ value.wrappedValue = min(9999999,max(0,$0)) }),format:.number.precision(.fractionLength(0...2))).frame(width:92).multilineTextAlignment(.trailing) }
+    }
+    func number(_ label:String,value:Binding<Int>)->some View {
+        HStack { Text(label); Spacer(); TextField("0",value:Binding(get:{value.wrappedValue},set:{ value.wrappedValue = min(1440,max(0,$0)) }),format:.number).frame(width:92).multilineTextAlignment(.trailing) }
+    }
+}
