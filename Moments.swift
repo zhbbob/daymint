@@ -1,75 +1,5 @@
 import SwiftUI
 
-private let goodsPresets = [
-    (unit:"☕️", name:"咖啡", price:30),
-    (unit:"🧋", name:"奶茶", price:15),
-    (unit:"🍗", name:"鸡腿", price:12),
-    (unit:"🍜", name:"面条", price:20),
-    (unit:"🥟", name:"饺子", price:18),
-    (unit:"🎬", name:"电影票", price:45)
-]
-struct BarOptions:View {
-    @Environment(\.panelPalette) private var palette
-    @ObservedObject var app:Controller
-    @State var draft:Format
-    @State var price:String
-    var body:some View {
-        let cost = Double(price) ?? 0
-        let valid = (0.01...9999999).contains(cost) && draft.unit.count == 1 && !draft.unit.contains(where: { $0.isWhitespace })
-        let sample = app.plan.value(app.now)
-        VStack(alignment:.leading,spacing:15) {
-            SectionTitle(name:"菜单栏显示",back:app.back)
-            VStack(spacing:3) {
-                ForEach(BarStyle.allCases,id:\.self) { style in
-                    let active = app.format.style == style
-                    let format = Format(style:style,unit:valid ? draft.unit:"☕",price:valid ? cost:30)
-                    Button { var f = app.format; f.style = style; app.applyFormat(f) } label:{
-                        HStack {
-                            Image(systemName:active ? "checkmark.circle.fill":"circle").foregroundStyle(palette.moss)
-                            Text(style.rawValue)
-                            Spacer()
-                            Text(format.label(sample,app.mode,hidden:false)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                        }.padding(10).background(active ? palette.moss.opacity(0.09):.clear,in:RoundedRectangle(cornerRadius:10)).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                }
-            }
-            Menu("选择硬通货预置") {
-                ForEach(goodsPresets,id:\.unit) { item in
-                    Button("\(item.unit) \(item.name) · ¥\(item.price)") {
-                        draft.unit = item.unit
-                        price = String(item.price)
-                    }
-                }
-            }
-            HStack {
-                Text("硬通货")
-                TextField("☕",text:$draft.unit).frame(width:36).multilineTextAlignment(.center)
-                Spacer()
-                Text("单价 ¥")
-                TextField("30",text:$price).frame(width:74)
-            }.textFieldStyle(.roundedBorder)
-            Toggle("流畅刷新",isOn:$draft.fast).toggleStyle(.checkbox)
-                .help("展开今日面板时每 0.1 秒刷新，收起后每秒刷新")
-                .onChange(of:draft.fast) { _, fast in
-                    var f = app.format
-                    f.fast = fast
-                    app.applyFormat(f)
-                }
-            Text(valid ? "左击展开，右击切换模式。更改自动保存。" : "请输入一个符号和有效单价。无效输入不会保存。")
-                .font(.caption).foregroundStyle(palette.moss).fixedSize(horizontal:false,vertical:true)
-                .onChange(of:price) { _,_ in saveUnit(valid,cost) }
-                .onChange(of:draft.unit) { _,_ in saveUnit(valid,cost) }
-        }.padding(22).frame(width:344).foregroundStyle(palette.ink).background(palette.paper).tint(palette.moss)
-    }
-    func saveUnit(_ valid:Bool,_ cost:Double) {
-        guard valid else { return }
-        var f = app.format
-        f.unit = draft.unit
-        f.price = cost
-        app.applyFormat(f)
-    }
-}
-
 struct MomentRow:View {
     @Environment(\.panelPalette) private var palette
     @ObservedObject var app:Controller
@@ -82,6 +12,7 @@ struct MomentRow:View {
                 let previous = app.books[dateKey(app.now)]?.seconds(.extra) ?? 0
                 let full = previous+secs
                 HStack(spacing:8) {
+                    if app.live && app.moving && !pay.onBreak { ActivityMark(kind:m.kind) }
                     VStack(alignment:.leading,spacing:3) {
                         Text(m.kind.rawValue+"  ·  "+duration(secs)+(pay.onBreak ? "  暂停":"")).bold()
                         if !app.hidden {
@@ -124,12 +55,21 @@ struct MomentRow:View {
                         Button { app.begin(kind) } label:{
                             Label(kind.rawValue,systemImage:kind.icon).frame(maxWidth:.infinity).frame(height:31)
                                 .background(palette.moss.opacity(0.085),in:Capsule())
-                        }.buttonStyle(.plain).help(pay.state == "计薪中" ? "开始带薪计时":"计薪时段才可开始")
+                        }.buttonStyle(.plain).help(pay.state == "计薪中" ? activityHint(kind) : "计薪时段才可开始")
                         .disabled(pay.state != "计薪中")
                     }
                 }
             }
         }.frame(height:39).font(.system(size:12).monospacedDigit()).foregroundStyle(palette.moss)
+    }
+
+    private func activityHint(_ kind:Activity) -> String {
+        switch kind {
+        case .meeting: return "记录会议时间"
+        case .breakTime: return "记录刷手机、看网页等片刻闲暇"
+        case .relax: return "记录闭眼、发呆等短暂休息"
+        case .extra: return "记录无偿加班时间"
+        }
     }
 }
 
@@ -142,10 +82,13 @@ struct LiveAmount:View {
             TimelineView(.periodic(from:app.now,by:0.1)) { context in
                 let amount = p.smoothAmount(at:context.date,snapshot:app.now)
                 Text(cash(amount,3)).contentTransition(.numericText(value:amount))
-                    .animation(reduce ? nil:.easeOut(duration:0.085),value:amount)
+                    .animation(reduce || !app.effects.rolling ? nil:.easeOut(duration:0.085),value:amount)
             }
         } else {
-            Text(p.display(app.mode,hidden:app.hidden))
+            let text = p.display(app.mode,hidden:app.hidden)
+            Text(text)
+                .contentTransition(.numericText(countsDown:app.mode == .time))
+                .animation(!reduce && app.effects.rolling && app.live && !app.hidden ? .easeOut(duration:0.23) : nil,value:text)
         }
     }
 }

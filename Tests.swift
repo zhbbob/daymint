@@ -68,7 +68,17 @@ import Foundation
     assert(f.label(mid,.today,hidden:true) == "")
     assert(!f.label(mid,.today,hidden:false).isEmpty)
  }
- assert(Format(style:.goods,unit:"🍗",price:25).label(mid,.today,hidden:false) == "🍗 25.0")
+ let oldFormat = #"{"style":"硬通货","unit":"🍗","price":25,"fast":false}"#
+ var converted = Format.restored(Data(oldFormat.utf8))!
+ assert(converted.style == .normal && converted.reminders == ["🍗"] && converted.label(mid,.today,hidden:false) == cash(mid.earned))
+ assert(converted.interval == 5...15 && converted.selected.price == 25)
+ converted.select(Good("💎","648 充值",600))
+ converted.select(Good("🎫","演唱会门票",900))
+ let reloaded = try! JSONDecoder().decode(Format.self,from:JSONEncoder().encode(converted))
+ assert(reloaded.catalog.first { $0.unit == "💎" }?.price == 600)
+ assert(reloaded.catalog.first { $0.unit == "🍗" }?.price == 25)
+ assert(reloaded.selected.quantity(1800) == "2.00")
+ assert(reloaded.selected.quantity(899.99) == "0.99")
  assert(Format(style:.energy).label(mid,.today,hidden:false).contains("62.5%"))
  assert(mid.aside(activity:nil,format:Format(),hidden:false).contains("20 杯"))
  assert(!mid.aside(activity:nil,format:Format(),hidden:true).contains("杯"))
@@ -104,7 +114,7 @@ import Foundation
  assert(at("09:48:00").milestone(since:at("09:47:59")) != nil)
  assert(at("18:00:00").milestone(since:at("17:59:59"))!.contains("下班"))
  assert(at("15:00:00").milestone(since:at("14:59:59")) == nil)
- let legacy = #"{"scene":"列车","light":"深色","voice":"温柔","cat":true,"animate":true,"celebrate":false,"payday":15,"adjust":"当天","commute":80,"costs":10,"people":4,"hourly":50,"showPayday":false}"#
+ let legacy = #"{"scene":"列车","light":"深色","voice":"温柔","cat":true,"animate":true,"celebrate":false,"payday":15,"adjust":"当天","commute":80,"costs":10,"people":4,"hourly":50,"showPayday":true}"#
  var migrated = try! JSONDecoder().decode(Lifestyle.self,from:Data(legacy.utf8))
  assert(migrated.palette == nil && migrated.light == .night && migrated.payday == 15 && migrated.commute == 80 && !migrated.celebrate)
  for selection in PanelPalette.allCases.map(Optional.some)+[nil] {
@@ -121,6 +131,112 @@ import Foundation
  assert(meeting.seconds(p,until:d("19:10:00")) == 19200)
  p.dinner?.start = 760
  assert(p.error != nil)
+ for voice in Voice.allCases {
+    for pay in [mid,at("12:05:00"),at("08:00:00"),at("23:00:00")] {
+        var line = ""
+        for _ in 0..<20 {
+            let next = pay.randomLine(voice:voice,activity:.meeting,excluding:line)
+            assert(!next.isEmpty && next != line)
+            line = next
+        }
+    }
+ }
+ p = Plan(salary:"3600",hourly:true)
+ p.end = 1260
+ p.dinner = Plan.Dinner(enabled:true,start:1080,end:1140)
+ let startOfShift = at("09:00:00")
+ assert(at("09:00:01").incrementText(since:startOfShift,mode:.today) == "+¥1.00")
+ assert(at("09:00:01").incrementText(since:startOfShift,mode:.month) == "+¥1.00")
+ assert(at("09:00:01").incrementText(since:startOfShift,mode:.time) == nil)
+ assert(at("09:00:00").incrementText(since:startOfShift,mode:.today) == nil)
+ let ticket = startOfShift.daily * Double(startOfShift.month.completed) + 5
+ assert(at("09:00:05").crossings(since:startOfShift,unit:ticket) == 0)
+ var multi = Format()
+ multi.toggleReminder(Good("💎","648 充值",10))
+ multi.toggleReminder(Good("☕️","咖啡",30))
+ for style in [BarStyle.normal,.batch] {
+    multi.style = style
+    assert(multi.highestAward(from:9,to:10,monthBase:0)?.item.price == 10)
+    assert(multi.highestAward(from:10,to:20,monthBase:0)?.item.price == 10)
+    assert(multi.nextReminder(at:20)?.price == 30)
+    assert(multi.highestAward(from:20,to:30,monthBase:0)?.item.price == 30)
+    assert(multi.highestAward(from:30,to:31,monthBase:0) == nil)
+    assert(multi.highestAward(from:31,to:40,monthBase:0)?.item.price == 10)
+    assert(multi.highestAward(from:0,to:61,monthBase:0)?.count == 2)
+ }
+ multi.monthlyGoods = true
+ assert(multi.highestAward(from:0,to:5,monthBase:25)?.item.price == 30)
+ multi.toggleReminder(multi.selected)
+ assert(multi.highestAward(from:0,to:5,monthBase:25)?.item.price == 10)
+ multi.toggleReminder(multi.selected)
+ assert(multi.tracked.isEmpty)
+ assert(at("09:00:05").crossings(since:startOfShift,unit:ticket,monthlyBasis:true) == 1)
+ var counter = Settlement()
+ counter.advance(at("09:00:00"),range:5...5)
+ counter.advance(at("09:00:04"),range:5...5)
+ assert(counter.gain == nil && counter.balance == 0)
+ counter.advance(at("09:00:05"),range:5...5)
+ assert(counter.gain == 5 && counter.balance == 5)
+ counter.advance(at("09:00:05"),range:5...5)
+ assert(counter.gain == 5)
+ counter.advance(at("09:00:06"),range:5...5)
+ assert(counter.balance == 5 && counter.gain == nil)
+ counter.advance(at("12:00:00"),range:5...5)
+ assert(counter.balance == 10800 && counter.gain == nil)
+ counter.advance(at("13:00:00"),range:5...5)
+ counter.advance(at("13:00:05"),range:5...5)
+ assert(counter.gain == 5)
+ counter.advance(at("21:00:00"),range:5...5)
+ assert(counter.balance == 36000 && counter.gain == nil)
+ var random = Settlement()
+ for second in 0...120 {
+    let pay = p.value(d("09:00:00").addingTimeInterval(Double(second)))
+    random.advance(pay,range:3...9)
+    if random.gain != nil || second == 0 { assert((3...9).contains(random.deadline-second)) }
+ }
+ assert(at("09:01:40").cues(since:at("09:01:39"),awarded:true) == [.hundred,.goods,.ten,.tick])
+ assert(at("09:06:44").milestone(since:at("09:06:43"))?.contains("未找到") == true)
+ assert(at("18:00:00").cues(since:at("17:59:59")).first == .dinner)
+ assert(at("18:01:00").cues(since:at("18:00:59")).isEmpty)
+ assert(at("19:00:00").cues(since:at("18:59:59")) == [.resume])
+ assert(at("20:59:57").closingLine(seconds:3)?.contains("3") == true)
+ assert(at("21:00:00").cues(since:at("20:59:59")).first == .off)
+ p.salary = "172.8"
+ var fractional = Settlement()
+ fractional.advance(at("09:00:00"),range:5...5)
+ fractional.advance(at("09:00:05"),range:5...5)
+ assert(fractional.gain == 0.24)
+ p.salary = "0.36"
+ var tiny = Settlement()
+ tiny.advance(at("09:00:00"),range:5...5)
+ tiny.advance(at("09:00:05"),range:5...5)
+ assert(tiny.gain == nil)
+ tiny.advance(at("09:01:40"),range:5...5)
+ assert(tiny.gain == 0.01)
+ var edited = Format()
+ assert(edited.catalog.first { $0.unit == "🪙" }?.price == 1)
+ edited.toggleReminder(Good("🪙","一元硬币",1))
+ edited.toggleReminder(Good("🧊","冰",2))
+ assert(!edited.replace("🧊",with:Good("🪙","重复",3)))
+ assert(edited.occupied("☕",except:"🧊"))
+ assert(edited.replace("🧊",with:Good("🍧","冰沙",6)))
+ assert(edited.replace("🪙",with:Good("💰","金币",1)))
+ assert(edited.replace("💎",with:Good("💎","充值",328)))
+ let restored = Format.restored(try! JSONEncoder().encode(edited))!
+ assert(restored.selected.name == "冰沙" && restored.price == 6)
+ assert(restored.reminders == ["🍧","💰"] && restored.tracked.count == 2)
+ assert(!restored.catalog.contains { $0.unit == "🪙" || $0.unit == "🧊" })
+ assert(restored.catalog.first { $0.unit == "💎" }?.name == "充值")
+ assert(restored.highestAward(from:5,to:6,monthBase:0)?.item.name == "冰沙")
+ var settings = Effects()
+ assert(settings.intensity == .gentle && settings.sounds && settings.volume == 1)
+ settings.sounds = false
+ settings.volume = 0.27
+ settings.intensity = .lively
+ settings.cues.remove(.hundred)
+ let savedSettings = try! JSONEncoder().encode(settings)
+ assert(try! JSONDecoder().decode(Effects.self,from:savedSettings) == settings)
+ assert(settings.cues.contains(.payout))
  print("All checks passed")
  }
 }

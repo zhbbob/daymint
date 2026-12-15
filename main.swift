@@ -1,6 +1,21 @@
 import SwiftUI
+import Sparkle
+import AVFoundation
 
 @MainActor final class Controller:NSObject, NSApplicationDelegate, NSPopoverDelegate, ObservableObject {
+    @Published var effects = Effects() {
+        didSet {
+            guard oldValue != effects else { return }
+            prefs.set(try? JSONEncoder().encode(effects),forKey:"effects")
+            if oldValue.volume != effects.volume { chimes.adjustVolume(effects.volume) }
+            if !effects.sounds || oldValue.headphones != effects.headphones { chimes.stop() }
+        }
+    }
+    let chimes = Chimes()
+    let statusEffects = StatusEffects()
+    @Published var settlement = Settlement()
+    var liveGain:String?
+    @Published var reward: Pulse?
     @Published var life = Lifestyle()
     @Published var books:[String:DayBook] = [:]
     @Published var outlook:Outlook?
@@ -24,14 +39,33 @@ import SwiftUI
     lazy var prefs = smoke ? UserDefaults(suiteName:testDomain)! : UserDefaults.standard
     lazy var item = NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
     let pop = NSPopover()
+    let homebrewManaged = Bundle.main.object(forInfoDictionaryKey:"DaymintHomebrewManaged") as? Bool == true
+    lazy var updates = SPUStandardUpdaterController(startingUpdater:!smoke && !homebrewManaged,updaterDelegate:nil,userDriverDelegate:nil)
     var panel:NSPanel?
     var timer:Timer?
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let data = prefs.data(forKey:"plan"), let value = try? JSONDecoder().decode(Plan.self,from:data), value.error == nil { plan = value }
         mode = Mode(rawValue:prefs.string(forKey:"mode") ?? "") ?? .today
         hidden = prefs.bool(forKey:"hidden")
-        if let data = prefs.data(forKey:"format"), let value = try? JSONDecoder().decode(Format.self,from:data), value.price > 0 { format = value }
+        if let data = prefs.data(forKey:"format"), let value = Format.restored(data), value.price > 0 { format = value }
         if ready, let data = prefs.data(forKey:"moment") { moment = try? JSONDecoder().decode(Moment.self,from:data) }
+        if let data = prefs.data(forKey:"effects"), let saved = try? JSONDecoder().decode(Effects.self,from:data) {
+            effects = saved
+        }
+        if !prefs.bool(forKey:"audioDefaults14") {
+            effects.sounds = true
+            effects.volume = 1.0
+            prefs.set(true,forKey:"audioDefaults14")
+        }
+        if !prefs.bool(forKey:"batchSounds") {
+            effects.cues.insert(.payout)
+            prefs.set(true,forKey:"batchSounds")
+        }
+        if !prefs.bool(forKey:"coinSoundV2") {
+            if effects.tone == .glass { effects.tone = .coin }
+            prefs.set(true,forKey:"coinSoundV2")
+        }
+        if !homebrewManaged { _ = updates }
         restoreJournal()
         pop.delegate = self
         pop.behavior = .transient
@@ -51,25 +85,36 @@ import SwiftUI
         if prefs.bool(forKey:"pin") && ready { pin() }
         if !ready { DispatchQueue.main.asyncAfter(deadline:.now()+0.3) { if !self.pop.isShown { self.show() } } }
         if smoke {
+            precondition(effects.sounds && effects.volume == 1)
             DispatchQueue.main.asyncAfter(deadline:.now()+1.4) { [self] in
                 print("shown",pop.isShown, item.button!.frame, item.button!.window?.frame as Any)
                 print("setup",pop.contentSize)
                 precondition(pop.isShown)
                 save(Plan(salary:"15000"))
-                precondition(item.button!.title.contains("¥"))
+                precondition(statusEffects.title.contains("¥"))
                 print("home",pop.contentSize)
+                verifyEffects()
+                let homeSize = pop.contentSize
                 settings()
-                let settingsPage = pop.contentViewController
-                options()
+                precondition(pop.contentSize == homeSize)
+                present(EffectsPage(app:self))
+                precondition(pop.contentSize == homeSize)
                 back()
-                precondition(pop.contentViewController === settingsPage)
+                present(About(app:self))
+                precondition(pop.contentSize == homeSize)
+                back()
+                let settingsPage = pageHost.children.last
+                options()
+                precondition(pop.contentSize == homeSize)
+                back()
+                precondition(pageHost.children.last === settingsPage)
                 edit()
                 save(plan)
-                precondition(pop.contentViewController === settingsPage)
+                precondition(pageHost.children.last === settingsPage)
                 back()
                 precondition(live)
                 cycle()
-                precondition(mode == .month && item.button!.title.contains("¥"))
+                precondition(mode == .month && statusEffects.title.contains("¥"))
                 schedule()
                 print("schedule",pop.contentSize)
                 var test = plan
@@ -77,14 +122,14 @@ import SwiftUI
                 save(test)
                 precondition(try! JSONDecoder().decode(Plan.self,from:prefs.data(forKey:"plan")!).overrides == test.overrides)
                 cycle()
-                precondition(mode == .time && !item.button!.title.contains("¥"))
+                precondition(mode == .time && !statusEffects.title.contains("¥"))
                 cycle()
                 options()
                 print("options",pop.contentSize)
-                for style in [BarStyle.goods,.speed,.energy,.normal] {
+                for style in [BarStyle.batch,.speed,.energy,.normal] {
                     handleClick(right:true,option:false)
                     precondition(format.style == style)
-                    precondition(item.button!.title.trimmingCharacters(in:.whitespaces) == format.label(plan.value(now),mode,hidden:false))
+                    precondition(statusEffects.title.trimmingCharacters(in:.whitespaces) == format.label(plan.value(now),mode,hidden:false))
                 }
                 home()
                 precondition(live)
@@ -130,9 +175,9 @@ import SwiftUI
                 pin()
                 precondition(panel!.isVisible)
                 handleClick(right:false,option:true)
-                precondition(item.button!.title.isEmpty)
+                precondition(statusEffects.title.isEmpty)
                 handleClick(right:true,option:false)
-                precondition(hidden && item.button!.title.isEmpty && format.style == .normal)
+                precondition(hidden && statusEffects.title.isEmpty && format.style == .normal)
                 handleClick(right:false,option:true)
                 pin()
                 edit()
@@ -149,6 +194,93 @@ import SwiftUI
             }
         }
     }
+    private func verifyEffects() {
+        let original = plan
+        let originalEffects = effects
+        let originalFormat = format
+        defer {
+            plan = original
+            format = originalFormat
+            effects = originalEffects
+            previous = nil
+            tick()
+        }
+        var sample = Plan(salary:"3600",hourly:true)
+        sample.end = 1260
+        sample.dinner = Plan.Dinner(enabled:true,start:1080,end:1140)
+        plan = sample
+        effects.intensity = .lively
+        let start = Calendar.current.date(from:DateComponents(year:2026,month:12,day:15,hour:9))!
+        func simulate(_ seconds: Int) {
+            now = start.addingTimeInterval(Double(seconds))
+            let pay = plan.value(now)
+            processFeedback(pay,key:dateKey(now))
+            drawStatus(pay)
+        }
+        previous = nil
+        simulate(0)
+        simulate(1)
+        precondition(statusEffects.title == "¥1.00" && statusEffects.gainText == "+¥1.00")
+        format.style = .batch
+        format.minSeconds = 5
+        format.maxSeconds = 5
+        resetFeedback()
+        simulate(1)
+        for second in 2...5 {
+            simulate(second)
+            precondition(statusEffects.title.contains("¥1.00"))
+        }
+        let reservedLength = item.length
+        simulate(6)
+        precondition(settlement.gain == 5 && statusEffects.title == "¥6.00")
+        precondition(statusEffects.gainText == "+¥5.00" && item.length == reservedLength)
+        simulate(7)
+        precondition(statusEffects.title == "¥6.00" && statusEffects.gainText == nil)
+        precondition(item.length == reservedLength)
+        format.reminders = ["☕️","💎"]
+        format.prices = ["💎":10]
+        for second in 8...30 { simulate(second) }
+        let leadingIcon = statusEffects.iconName
+        simulate(31)
+        precondition(settlement.gain == 5 && reward?.icon == "☕️" && settlement.balance == 31)
+        precondition(statusEffects.title == "¥31.00" && statusEffects.iconName == "☕️" && leadingIcon != "☕️")
+        let balance = settlement.balance
+        setShowsGain(false)
+        precondition(statusEffects.gainText == nil && settlement.balance == balance)
+        setShowsGain(true)
+        precondition(statusEffects.gainText == "+¥5.00" && settlement.balance == balance)
+        simulate(32)
+        simulate(33)
+        precondition(reward?.icon != "💎")
+        simulate(99)
+        precondition(settlement.gain == nil && settlement.balance == 99)
+        format.style = .normal
+        format.reminders = [format.unit]
+        format.price = 100
+        resetFeedback()
+        simulate(100)
+        precondition(reward != nil && statusEffects.title.contains("¥100.00"))
+        simulate(101)
+        precondition(statusEffects.title.contains("¥101.00"))
+        simulate(9*3600)
+        precondition(statusIcon(plan.value(now)) == "🍚")
+        precondition(statusEffects.iconName == "🍚")
+        simulate(10*3600)
+        simulate(12*3600-1)
+        simulate(12*3600)
+        precondition(flash != nil)
+        for tone in Tone.allCases {
+            for cue in Cue.allCases {
+                let player = try! AVAudioPlayer(contentsOf:Chimes.clip(cue,tone)!)
+                precondition(player.duration > 0.04 && player.duration < 1)
+            }
+        }
+        print("two modes, multiple thresholds and 48 audio samples passed")
+        privacy()
+        precondition(reward == nil && settlement.balance == nil && statusEffects.title == "")
+        privacy()
+        print("income suffix, leading icon, discontinuity, dinner, off work, privacy passed")
+    }
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool {
         if !pop.isShown { show() }
         return true
@@ -164,32 +296,30 @@ import SwiftUI
                 clearMoment()
             } else if m.kind != .extra && p.state == "已下班" { finish() }
         }
-        guard let b = item.button else { return }
-        var title = p.map { format.label($0,mode,hidden:hidden) } ?? "日进"
-        if life.showPayday && format.style == .normal && !hidden, let days = outlook?.untilPay { title = days == 0 ? "发薪日":"💰 \(days)d" }
-        if flash != nil && !hidden && now.timeIntervalSince(flashUntil) < -2 { title += " ✦" }
-        let symbol = hidden && ready ? "eye.slash" : !ready || format.style == .normal ? (mode == .month ? "calendar" : mode == .time ? "clock" : "sun.horizon.fill") : ""
-        if (b.image?.accessibilityDescription ?? "") != symbol {
-            b.image = symbol.isEmpty ? nil:NSImage(systemSymbolName:symbol,accessibilityDescription:symbol)
-            b.image?.isTemplate = true
-            b.imagePosition = symbol.isEmpty ? .noImage:.imageLeading
-        }
-        let label = symbol.isEmpty || title.isEmpty ? title:" "+title
-        let gold = flash != nil && !hidden && now.timeIntervalSince(flashUntil) < -2
-        if b.title != label || gold || b.contentTintColor != nil {
-            b.contentTintColor = gold ? .systemOrange:nil
-            b.title = label
-        }
+        drawStatus(p)
     }
-    func popoverDidClose(_ notification:Notification) { live = false }
+    func popoverDidClose(_ notification:Notification) {
+        live = false
+        if effects.panelOnly { chimes.stop() }
+    }
+    func goods() {
+        guard !hidden else { return }
+        present(GoodsPage(app:self))
+    }
     func options() {
         guard !hidden else { return }
-        present(BarOptions(app:self,draft:format,price:String(format:"%.12g",format.price)))
+        present(BarOptions(app:self))
     }
     func applyFormat(_ f:Format) {
+        resetFeedback()
         format = f
         prefs.set(try? JSONEncoder().encode(f),forKey:"format")
         tick()
+    }
+    func setShowsGain(_ visible:Bool) {
+        format.showsGain = visible
+        prefs.set(try? JSONEncoder().encode(format),forKey:"format")
+        drawStatus(ready ? plan.value(now) : nil)
     }
     func rotate() {
         guard !hidden else { return }
@@ -210,6 +340,7 @@ import SwiftUI
         let p = plan.value(start)
         guard moment == nil, p.state == (kind == .extra ? "已下班":"计薪中") else { return }
         result = nil
+        sound([.start])
         moment = Moment(kind:kind,start:start)
         prefs.set(try? JSONEncoder().encode(moment!),forKey:"moment")
         tick()
@@ -228,7 +359,11 @@ import SwiftUI
         result = hidden ? summary : summary+(m.kind == .extra ? "  ·  折合 "+cash(p.effectiveRate(extra:secs))+"/时":"  ·  已赚 "+cash(Double(secs)*p.rate))
         resultUntil = end.addingTimeInterval(6)
         clearMoment()
-        if live && pop.isShown && !hidden && !smoke { receipt(entry) }
+        let showTicket = live && pop.isShown && !hidden && !smoke
+        if !smoke && end.timeIntervalSince(m.start) > 0 && (m.kind == .extra || plan.value(end).state != "已下班") {
+            sound(showTicket && effects.printing && moving ? [.print,.finish] : [.finish])
+        }
+        if showTicket { receipt(entry,printing:true) }
     }
     @objc func toggle() {
         let event = NSApp.currentEvent
@@ -242,36 +377,68 @@ import SwiftUI
     }
     func show() {
         guard let b = item.button else { return }
-        if ready { home() } else { parents.removeAll(); pop.contentViewController = nil; edit() }
+        if ready {
+            home()
+        } else {
+            parents.removeAll()
+            renderPage(Setup(app:self,draft:plan))
+        }
         NSApp.activate(ignoringOtherApps:true)
         pop.show(relativeTo:b.bounds,of:b,preferredEdge:.minY)
         pop.contentViewController?.view.window?.makeKey()
     }
     private var parents: [NSViewController] = []
     func present<V:View>(_ v:V) {
-        if let current = pop.contentViewController { parents.append(current) }
-        live = v is Home
-        install(NSHostingController(rootView:PanelColors(app:self,content:v).fixedSize()))
+        if let current = pageHost.children.last { parents.append(current) }
+        renderPage(v)
     }
-    private func install(_ vc:NSViewController) {
-        pop.contentViewController = vc
-        pop.contentSize = vc.view.fittingSize
+    private let pageHost = NSViewController()
+    private func renderPage<V:View>(_ v:V) {
+        live = v is Home
+        let height = min(400, (NSScreen.main?.visibleFrame.height ?? 700) - 48)
+        let page = PanelPage(content:v,height:height)
+        let size = NSSize(width:344,height:height)
+        if pop.contentViewController == nil {
+            pageHost.view = NSView(frame:NSRect(origin:.zero,size:size))
+            pageHost.view.wantsLayer = true
+            pageHost.preferredContentSize = size
+            pop.contentViewController = pageHost
+            pop.contentSize = size
+        }
+        install(NSHostingController(rootView:PanelColors(app:self,content:page)))
+    }
+    private func install(_ vc:NSViewController, returning:Bool = false) {
+        if let old = pageHost.children.last {
+            if pop.isShown && !hidden && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                let fade = CATransition()
+                fade.type = moving ? .push : .fade
+                fade.subtype = returning ? .fromLeft : .fromRight
+                fade.timingFunction = CAMediaTimingFunction(name:.easeOut)
+                fade.duration = moving ? 0.21 : 0.12
+                pageHost.view.layer?.add(fade,forKey:"page")
+            }
+            old.view.removeFromSuperview()
+            old.removeFromParent()
+        }
+        pageHost.addChild(vc)
+        vc.view.frame = pageHost.view.bounds
+        vc.view.autoresizingMask = [.width,.height]
+        pageHost.view.addSubview(vc.view)
     }
     func back() {
         guard let parent = parents.popLast() else { home(); return }
         live = parents.isEmpty && ready
-        install(parent)
+        install(parent,returning:true)
     }
     func home(){
         parents.removeAll()
-        pop.contentViewController = nil
-        present(Home(app:self))
+        renderPage(Home(app:self))
     }
     func settings() { guard !hidden else { return }; present(SettingsHome(app:self)) }
     func cycle() {
         mode = mode == .today ? .month : mode == .month ? .time : .today
         prefs.set(mode.rawValue,forKey:"mode")
-        item.button?.image = nil
+        resetFeedback()
         tick()
     }
     func schedule(){ present(Schedule(app:self,draft:plan,date:now)) }
@@ -282,6 +449,7 @@ import SwiftUI
     func save(_ value:Plan) {
         guard value.error == nil else { return }
         cachedKey = ""
+        resetFeedback()
         previous = nil
         plan = value
         prefs.set(try? JSONEncoder().encode(value),forKey:"plan")
@@ -290,7 +458,9 @@ import SwiftUI
     }
     func privacy() {
         result = nil
+        resetFeedback()
         hidden.toggle()
+        pageHost.view.layer?.removeAllAnimations()
         if pop.isShown { home() }
         prefs.set(hidden,forKey:"hidden")
         tick()
@@ -335,7 +505,7 @@ if CommandLine.arguments.contains("--preview") {
     try! rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"setup.png"))
     controller.plan = Plan(salary:"15000")
     controller.now = Calendar.current.date(from:DateComponents(year:2026,month:12,day:15,hour:15,minute:27))!
-    let options = NSHostingView(rootView:BarOptions(app:controller,draft:Format(),price:"30").fixedSize())
+    let options = NSHostingView(rootView:BarOptions(app:controller).fixedSize())
     window.contentView = options
     window.setContentSize(options.fittingSize)
     window.displayIfNeeded()
@@ -370,6 +540,15 @@ if CommandLine.arguments.contains("--preview") {
         capture(Studio(app:controller,page:n,draft:controller.life),"studio"+String(n))
         capture(Reports(app:controller,tab:n,day:sampleDay.id),"report"+String(n))
     }
+    capture(EffectsPage(app:controller),"effects")
+    capture(EffectsPage(app:controller,audio:true),"audio")
+    controller.format.style = .batch
+    controller.format.reminders = ["☕️","💎","🎫"]
+    capture(BarOptions(app:controller),"batch")
+    controller.format.style = .normal
+    capture(GoodsPage(app:controller),"goods")
+    capture(GoodEditor(app:controller,item:controller.format.catalog.first),"editGood")
+    capture(SettingsHome(app:controller),"settings")
     capture(ReceiptPage(app:controller,entry:testEntry),"export")
     capture(Home(app:controller),"home")
     NSApp.appearance = NSAppearance(named:.darkAqua)

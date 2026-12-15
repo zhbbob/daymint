@@ -53,30 +53,21 @@ extension Controller {
             appearance(p)
         }
         if life.light == .auto && p.state == "休息日" { appearance(p) }
-        if let prior = previous, life.celebrate && !hidden && key == previousKey,
-           now.timeIntervalSince(previousTime) < 5, let line = p.milestone(since:prior) {
-            flash = line
-            flashUntil = now.addingTimeInterval(4)
-        }
-        previous = p
-        previousKey = key
-        previousTime = now
-        if now >= flashUntil || hidden || !life.celebrate { if flash != nil { flash = nil } }
+        processFeedback(p,key:key)
     }
     func studio(_ section:Int = 0) { guard !hidden else { return }; present(Studio(app:self,page:section,draft:life)) }
     func journal(_ section:Int = 0) { guard !hidden else { return }; present(Reports(app:self,tab:section,day:dateKey(now))) }
-    func receipt(_ e:Entry) { guard !hidden else { return }; present(ReceiptPage(app:self,entry:e)) }
+    func receipt(_ e:Entry,printing:Bool = false) { guard !hidden else { return }; present(ReceiptPage(app:self,entry:e,printing:printing && moving && effects.printing)) }
     func message(_ p:Pay)->String {
         if !hidden, let flash { return "✦ "+flash }
         let s = Calendar.current.component(.second,from:now)
+        if !hidden && effects.animated && life.celebrate && (remaining <= 60 || s < 10),
+           let line = p.closingLine(seconds:remaining) { return line }
         if !hidden && moment == nil && p.state == "计薪中" {
             if let forecast = outlook, forecast.shiftsToBreak == 1 && p.progress >= 0.75 && s < 20 {
                 return "再过 "+p.countdown+"，连休 "+String(forecast.restDays)+" 天。"
             }
             if life.costs > 0 && (20..<40).contains(s) { return p.earned >= life.costs ? "今天的固定开销已经赚回来了。" : "今天回本还差 "+cash(life.costs-p.earned) }
-            if s >= 40, let outlook, let n = outlook.untilPay {
-                return n == 0 ? "今天是发薪日，记得查收。":outlook.paydayText+"  ·  "+String(outlook.shiftsToPay)+" 个班次待上"
-            }
         }
         return p.phrase(life.voice,moment?.kind,format,hidden)
     }

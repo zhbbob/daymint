@@ -1,7 +1,7 @@
 import SwiftUI
 
 private struct PaletteKey: EnvironmentKey {
-    static let defaultValue = PanelPalette.sage
+    static let defaultValue = PanelPalette.graphite
 }
 extension EnvironmentValues {
     var panelPalette: PanelPalette {
@@ -39,6 +39,20 @@ struct PanelColors<Content: View>: View {
     @ObservedObject var app: Controller
     let content: Content
     var body: some View {
-        content.environment(\.panelPalette,app.life.palette ?? .sage)
+        content.environment(\.panelPalette,app.life.palette ?? .graphite)
+    }
+}
+
+struct PanelPage<Content: View>: View {
+    @Environment(\.panelPalette) private var palette
+    let content: Content
+    let height: CGFloat
+    var body: some View {
+        ViewThatFits(in:.vertical) {
+            content.fixedSize(horizontal:false,vertical:true)
+            ScrollView { content.fixedSize(horizontal:false,vertical:true) }
+        }
+        .frame(width:344,height:height,alignment:.top)
+        .background(palette.paper)
     }
 }

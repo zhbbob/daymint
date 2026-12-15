@@ -17,6 +17,7 @@ struct Receipt:View {
     @Environment(\.panelPalette) private var palette
     let entry:Entry
     let safe:Bool
+    var complete = true
     var body:some View {
         let e = entry
         VStack(spacing:13) {
@@ -27,7 +28,9 @@ struct Receipt:View {
             }.foregroundStyle(palette.moss)
             rule
             Text(e.kind.rawValue+" · 计时小票").font(.headline)
-            Text(safe || e.kind == .extra ? duration(e.seconds):cash(e.amount)).font(.system(size:34,weight:.medium,design:.rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+            Text(safe || e.kind == .extra ? duration(complete ? e.seconds : 0) : cash(complete ? e.amount : 0))
+                .contentTransition(.numericText())
+                .font(.system(size:34,weight:.medium,design:.rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
             if !safe && e.kind != .extra { Line("折合",e.unit+String(format:" %.2f",e.amount/e.price)) }
             Line("起止时间",hm(e.start)+" – "+hm(e.end))
             Line(e.kind == .extra ? "加班时长":"计薪时长",duration(e.seconds))
@@ -38,7 +41,7 @@ struct Receipt:View {
             Text(e.kind == .meeting ? "会散了，结论可以明天再看。" : e.kind == .extra ? "电脑也想早点回家。":"歇一会儿，也算今天的收获。").font(.callout).foregroundStyle(palette.moss)
             HStack(spacing:2) {
                 ForEach(0..<49,id:\.self){ i in Rectangle().fill(palette.ink.opacity(0.72)).frame(width:CGFloat(1+(i*i+e.seconds)%4),height:17) }
-            }.accessibilityHidden(true)
+            }.opacity(complete ? 1:0).accessibilityHidden(true)
         }.padding(20).frame(width:296).foregroundStyle(palette.ink).background(palette.paper)
     }
     var rule:some View { Path { p in p.move(to:.zero); p.addLine(to:.init(x:256,y:0)) }.stroke(palette.moss.opacity(0.45),style:.init(lineWidth:1,dash:[4,4])).frame(height:1) }
@@ -52,15 +55,24 @@ struct Receipt:View {
 struct ReceiptPage:View {
     @Environment(\.panelPalette) private var palette
     let app:Controller, entry:Entry
+    var printing = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var revealed = false
+    @State private var complete = false
     @State var safe = true
     @State var status = ""
     var body:some View {
+        let animate = printing && !reduce
         VStack(spacing:13) {
             SectionTitle(name:"本次小结",back:app.back)
             if entry.kind != .extra {
-                Text("个人收益 "+cash(entry.amount)+" · 已计入今日").font(.callout).foregroundStyle(palette.moss)
+                Text("个人收益 "+cash(!animate || complete ? entry.amount:0)+" · 已计入今日").contentTransition(.numericText()).font(.callout).foregroundStyle(palette.moss)
             }
-            Receipt(entry:entry,safe:safe).clipShape(RoundedRectangle(cornerRadius:13)).shadow(color:.black.opacity(0.10),radius:6,y:3)
+            Receipt(entry:entry,safe:safe,complete:!animate || complete)
+                .mask(alignment:.top) {
+                    Rectangle().scaleEffect(x:1,y:!animate || revealed ? 1 : 0,anchor:.top)
+                }
+                .clipShape(RoundedRectangle(cornerRadius:13)).shadow(color:.black.opacity(0.10),radius:6,y:3)
             HStack {
                 Toggle("隐藏小票金额",isOn:$safe)
                 Spacer()
@@ -69,6 +81,17 @@ struct ReceiptPage:View {
             }
             Text(status.isEmpty ? "仅导出上方票面，隐藏金额时同时移除换算和团队成本。":status).font(.caption).foregroundStyle(palette.moss).fixedSize(horizontal:false,vertical:true)
         }.padding(20).frame(width:344).background(palette.paper).foregroundStyle(palette.ink).tint(palette.moss)
+        .task {
+            guard animate && !complete else { return }
+            withAnimation(.easeOut(duration:0.4)) { revealed = true }
+            try? await Task.sleep(for:.milliseconds(405))
+            guard !Task.isCancelled && !complete else { return }
+            withAnimation(.easeOut(duration:0.46)) { complete = true }
+        }
+        .simultaneousGesture(TapGesture().onEnded {
+            revealed = true
+            complete = true
+        })
     }
     func export(_ save:Bool) {
         guard !app.hidden, let data = receiptPNG(entry,safe:safe) else { status = "生成失败"; return }
@@ -114,7 +137,7 @@ struct Reports:View {
             Spacer(minLength:0)
             Divider()
             Text("只汇总本机有记录的日期。收入按排班估算，活动仅含已结束计时，未记录不代表未发生。").font(.caption).foregroundStyle(palette.moss).fixedSize(horizontal:false,vertical:true)
-        }.padding(21).frame(width:352,height:510).background(palette.paper).foregroundStyle(palette.ink).tint(palette.moss)
+        }.padding(21).frame(width:344,height:510).background(palette.paper).foregroundStyle(palette.ink).tint(palette.moss)
     }
     func tickets(_ entries:[Entry])->some View {
         ScrollView {

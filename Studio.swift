@@ -1,3 +1,4 @@
+import Sparkle
 import SwiftUI
 
 struct Studio:View {
@@ -11,12 +12,12 @@ struct Studio:View {
             if page == 0 { scenery }
             if page == 1 { routine }
             if page == 2 { money }
-        }.padding(21).frame(width:356).foregroundStyle(palette.ink).background(palette.paper).tint(palette.moss)
+        }.padding(21).frame(width:344).foregroundStyle(palette.ink).background(palette.paper).tint(palette.moss)
         .onChange(of:draft) { _,d in app.updateLife(d) }
     }
     var scenery:some View {
         Group {
-            Picker("面板配色",selection:Binding(get:{ draft.palette ?? .sage },set:{ draft.palette = $0 })) {
+            Picker("面板配色",selection:Binding(get:{ draft.palette ?? .graphite },set:{ draft.palette = $0 })) {
                 ForEach(PanelPalette.allCases,id:\.self){ Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented)
             Picker("明暗",selection:$draft.light) { ForEach(Light.allCases,id:\.self){Text($0.rawValue)} }
@@ -25,7 +26,6 @@ struct Studio:View {
     var routine:some View {
         Group {
             Picker("语气",selection:$draft.voice) { ForEach(Voice.allCases,id:\.self){Text($0.rawValue)} }.pickerStyle(.segmented)
-            Toggle("收入里程碑与下班庆祝",isOn:$draft.celebrate)
             Divider()
             Picker("每月发薪",selection:$draft.payday) {
                 Text("不显示").tag(0)
@@ -33,7 +33,6 @@ struct Studio:View {
             }
             if draft.payday > 0 {
                 Picker("遇到周末",selection:$draft.adjust) { ForEach(ShiftPay.allCases,id:\.self){Text($0.rawValue)} }
-                Toggle("替换菜单栏的「跟随面板」为发薪倒计时",isOn:$draft.showPayday)
                 Text("短月取最后一天，只按周末调整。").font(.caption).foregroundStyle(palette.moss)
             }
             if let o = app.outlook {
@@ -75,18 +74,21 @@ struct SettingsHome: View {
     @Environment(\.panelPalette) private var palette
     @ObservedObject var app: Controller
     var body: some View {
-        VStack(alignment:.leading,spacing:6) {
+        VStack(alignment:.leading,spacing:4) {
             SectionTitle(name:"设置",back:app.back)
             row("薪资与工时","clock",app.edit)
             row("本月排班","calendar",app.schedule)
             Divider()
             row("菜单栏与硬通货","menubar.rectangle",app.options)
             row("面板外观","paintpalette"){ app.studio(0) }
+            row("动效与声音","waveform"){ app.present(EffectsPage(app:app)) }
             row("日常与发薪","bell"){ app.studio(1) }
             row("时薪与会议","person.2"){ app.studio(2) }
             Divider()
             Toggle("桌面悬浮窗",isOn:Binding(get:{app.pinned},set:{_ in app.pin()}))
-            Button("退出日进"){ NSApp.terminate(nil) }.buttonStyle(.plain).padding(.top,6)
+            row("关于日进与更新","info.circle"){ app.present(About(app:app)) }
+            Button { NSApp.terminate(nil) } label:{ Label("退出日进",systemImage:"power") }
+                .buttonStyle(.plain).padding(.vertical,6)
         }.padding(20).frame(width:344).foregroundStyle(palette.ink).background(palette.paper).tint(palette.moss)
     }
     func row(_ label:String,_ icon:String,_ action:@escaping ()->Void)->some View {
@@ -94,5 +96,43 @@ struct SettingsHome: View {
             HStack { Label(label,systemImage:icon); Spacer(); Image(systemName:"chevron.right").font(.caption) }
                 .padding(.vertical,6).contentShape(Rectangle())
         }.buttonStyle(.plain)
+    }
+}
+
+struct About: View {
+    @Environment(\.panelPalette) private var palette
+    let app: Controller
+    @State private var automatic = false
+    var body: some View {
+        VStack(alignment:.leading,spacing:16) {
+            SectionTitle(name:"关于日进",back:app.back)
+            HStack {
+                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:48,height:48)
+                VStack(alignment:.leading) {
+                    Text("日进").font(.headline)
+                    Text("版本 " + (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.2")).font(.caption)
+                }
+                Spacer()
+                Link("产品官网 ↗",destination:URL(string:"https://daymint.huib.in/")!)
+            }
+            Divider()
+            if app.homebrewManaged {
+                Text("通过 Homebrew 安装").font(.callout)
+                Text("brew upgrade daymint").font(.system(.caption,design:.monospaced)).textSelection(.enabled)
+            } else {
+                Button { app.pop.performClose(nil); app.updates.checkForUpdates(nil) } label:{
+                    Label("检查更新…",systemImage:"arrow.clockwise")
+                }
+                Toggle("自动检查并下载更新",isOn:Binding(get:{automatic},set:{ enabled in
+                    automatic = enabled
+                    app.updates.updater.automaticallyChecksForUpdates = enabled
+                    app.updates.updater.automaticallyDownloadsUpdates = enabled
+                }))
+            }
+        }.padding(20).frame(width:344).foregroundStyle(palette.ink).background(palette.paper).tint(palette.moss)
+        .onAppear {
+            guard !app.homebrewManaged else { return }
+            automatic = app.updates.updater.automaticallyChecksForUpdates && app.updates.updater.automaticallyDownloadsUpdates
+        }
     }
 }

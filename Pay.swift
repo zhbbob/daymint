@@ -110,18 +110,139 @@ func cash(_ x:Double,_ digits:Int=2)->String { "¥"+String(format:"%.*f",digits,
 extension Double { var roundedToCents:Double { (self*100).rounded()/100 } }
 
 enum BarStyle:String, Codable, CaseIterable {
-    case normal = "跟随面板", goods = "硬通货", speed = "网速外观", energy = "电量外观"
+    case normal = "跟随面板", batch = "间隔入账", speed = "网速外观", energy = "电量外观"
+    var title:String {
+        switch self {
+        case .normal: return "实时滚动"
+        default: return rawValue
+        }
+    }
+}
+struct Good:Identifiable, Codable {
+    let unit:String
+    let name:String
+    var price:Double
+    var id:String { unit }
+    func multiples(_ amount:Double) -> Int { Int(floor(amount/price + 1e-9)) }
+    func gap(_ amount:Double) -> Double { (Double(multiples(amount))+1)*price-amount }
+    init(_ unit:String,_ name:String,_ price:Double) {
+        self.unit = unit
+        self.name = name
+        self.price = price
+    }
+    static let presets = [
+        Good("🪙","一元硬币",1), Good("💎","648 充值",648), Good("🚬","华子 · 包",65), Good("🎫","演唱会门票",1280),
+        Good("☕️","咖啡",30), Good("🎮","3A 游戏",298), Good("🧱","乐高套装",499),
+        Good("🎧","降噪耳机",1499), Good("✈️","往返机票",1800), Good("🏨","周末酒店",699),
+        Good("🧋","奶茶",18), Good("🎬","电影票",45), Good("📱","旗舰手机",7999)
+    ]
+    func quantity(_ amount:Double) -> String {
+        let ratio = amount / price
+        if ratio > 0 && ratio < 0.01 { return "<0.01" }
+        return String(format:"%.2f",floor(ratio*100+1e-9)/100)
+    }
 }
 struct Format:Codable {
     var style = BarStyle.normal
     var unit = "☕️"
     var price = 30.0
     var fast = true
+    var showsGain:Bool?
+    var monthlyGoods:Bool?
+    var reminders:Set<String>?
+
+    static func restored(_ data:Data) -> Format? {
+        let decoder = JSONDecoder()
+        if let value = try? decoder.decode(Format.self,from:data) { return value }
+        // Build 12 stored a single reminder as a menu bar style.
+        guard var legacy = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+              legacy["style"] as? String == "硬通货" else { return nil }
+        legacy["style"] = BarStyle.normal.rawValue
+        guard let migrated = try? JSONSerialization.data(withJSONObject:legacy),
+              var value = try? decoder.decode(Format.self,from:migrated) else { return nil }
+        value.reminders = [value.unit]
+        return value
+    }
+
+    var tracked:[Good] {
+        guard let reminders, !reminders.isEmpty else { return [] }
+        return catalog.filter { reminders.contains($0.unit) }
+    }
+    mutating func toggleReminder(_ item:Good) {
+        var enabled = reminders ?? []
+        if !enabled.insert(item.unit).inserted {
+            enabled.remove(item.unit)
+        } else {
+            select(item)
+        }
+        reminders = enabled
+        if !enabled.contains(unit), let first = tracked.first { select(first) }
+    }
+    var minSeconds:Int?
+    var maxSeconds:Int?
+    var prices:[String:Double]?
+    var custom: [String:String]?
+    var interval:ClosedRange<Int> {
+        let low = min(120,max(3,minSeconds ?? 5))
+        return low...min(120,max(low,maxSeconds ?? 15))
+    }
+    // Older preferences used the symbol as the key for names and prices.
+    // Keep the ordered records together once the user edits a symbol.
+    var editedGoods:[Good]?
+    var catalog:[Good] {
+        if let editedGoods { return editedGoods }
+        var items = Good.presets
+        for (symbol,name) in (custom ?? [:]).sorted(by: { $0.key < $1.key }) {
+            if let index = items.firstIndex(where: { $0.unit == symbol }) {
+                items[index] = Good(symbol,name,prices?[symbol] ?? price)
+            } else {
+                items.append(Good(symbol,name,prices?[symbol] ?? price))
+            }
+        }
+        if !items.contains(where: { $0.unit == unit }) { items.append(Good(unit,"自定义",price)) }
+        for i in items.indices {
+            let symbol = items[i].unit
+            items[i].price = symbol == unit ? price : prices?[symbol] ?? items[i].price
+        }
+        return items
+    }
+    var selected: Good { catalog.first { $0.unit == unit } ?? Good(unit,"自定义",price) }
+    func occupied(_ symbol:String, except original:String?) -> Bool {
+        let key = symbol.replacingOccurrences(of:"\u{FE0F}",with:"")
+        return catalog.contains { $0.unit != original && $0.unit.replacingOccurrences(of:"\u{FE0F}",with:"") == key }
+    }
+
+    @discardableResult mutating func replace(_ original:String,with item:Good) -> Bool {
+        var items = catalog
+        guard let index = items.firstIndex(where: { $0.unit == original }),
+              !occupied(item.unit,except:original) else { return false }
+        items[index] = item
+        editedGoods = items
+        prices = nil
+        custom = nil
+        if reminders?.remove(original) != nil { reminders?.insert(item.unit) }
+        if unit == original { unit = item.unit; price = item.price }
+        return true
+    }
+
+    mutating func select(_ item: Good) {
+        var items = catalog
+        if let index = items.firstIndex(where: { $0.unit == item.unit }) {
+            items[index] = item
+        } else {
+            items.append(item)
+        }
+        editedGoods = items
+        prices = nil
+        custom = nil
+        unit = item.unit
+        price = item.price
+    }
     func label(_ p:Pay, _ mode:Mode, hidden:Bool)->String {
         if hidden { return "" }
         switch style {
         case .normal: return p.display(mode,hidden:false,compact:true)
-        case .goods: return unit+" "+String(format:"%.1f",p.earned/price)
+        case .batch: return cash(p.earned.roundedToCents)
         case .speed: return String(format:"↑ %.1f KB/s",p.earned)
         case .energy: return String(format:"⚡︎ %.1f%%",p.progress*100)
         }
@@ -213,7 +334,6 @@ struct Lifestyle:Codable,Equatable {
     var celebrate = true
     var payday = 0, adjust = ShiftPay.same
     var commute = 0, costs = 0.0, people = 1, hourly = 0.0
-    var showPayday = false
     func netHourly(_ p:Pay, extra:Int)->Double {
         (p.daily-costs)*3600/Double(p.total+commute*60+extra)
     }
@@ -306,7 +426,7 @@ extension Pay {
     func milestone(since previous:Pay)->String? {
         if state == "已下班" && previous.state != state { return "下班啦，接下来的时间归你。" }
         if previous.monthly < 10000 && monthly >= 10000 { return "本月破万，万元户你好。" }
-        for (n,line) in [(1000,"今天四位数了！"),(888,"八八八，今天发发发。"),(666,"今天这班上得很顺。"),(520,"今天也记得爱自己。"),(250,"两百五到手，数字而已。"),(100,"今天的第一张红票子。")] {
+        for (n,line) in [(1314,"建议停止对公司的深情。"),(1024,"程序员快乐。"),(1000,"今天四位数了！"),(888,"八八八，今天发发发。"),(666,"今天这班上得很顺。"),(520,"今天也记得爱自己。"),(404,"工作热情未找到。"),(250,"两百五到手，数字而已。"),(100,"今天的第一张红票子。"),(52,"今天先爱自己一点。"),(6.66,"开局很顺。")] {
             if previous.earned < Double(n) && earned >= Double(n) { return line }
         }
         return nil
@@ -322,5 +442,37 @@ extension Pay {
         if activity != nil { return gentle ? "容许自己发一会儿呆。" : "我在给大脑清缓存。" }
         let index = min(3,Int(progress*4))
         return (gentle ? ["先做一件小事就好。","抬头看看窗外吧。","过半了，松松肩膀。","留一点精力给今晚。"] : ["今天拒绝空腹开会。","下个任务，想想吃什么。","过半了，胜利在望。","别接新活了，真的。"])[index]
+    }
+}
+
+extension Pay {
+    func randomLine(voice:Voice,activity:Activity?,excluding previous:String)->String {
+        let situational:[String]
+        switch state {
+        case "午休中","晚餐休息中":
+            situational = ["筷子拿稳，消息等会儿再回。","吃完再走，休息也在排班里。","给眼睛放个假，看看窗外。","这顿饭，慢慢吃。"]
+        case "已下班" where activity == .extra:
+            situational = ["加班计时开着，末班车可不等人。","留个明天的开头，今天就到这儿吧。","屏幕亮着，夜色也很好看。"]
+        case "已下班","休息日":
+            situational = ["电脑合上，书可以翻开了。","今晚的时间，请随意支配。","今天也给生活留个座位。","去散个步，路线随心情。"]
+        case "未开工":
+            situational = ["第一封邮件可以等早餐吃完。","先喝口水，再打开今天的待办。","开工之前，这几分钟归你。"]
+        default:
+            switch activity {
+            case .meeting:
+                situational = ["会还在开，计时器记着呢。","散会以后，记得站起来走走。","刚才那一轮讨论，也算进今天了。","等人进会议室的时间也算钱。"]
+            case .breakTime,.relax:
+                situational = ["给脑子一点空白，数字自己会走。","此刻的工作是呼吸。","歇一会儿，秒针替你值班。"]
+            default:
+                situational = ["刚才那几秒，也进账了。","杯子空了就去接水，工作会等你。","先把眼前这一件做完。","看完这句话，余额又多了一点。"]
+            }
+        }
+        let personal:[String]
+        switch voice {
+        case .gentle: personal = ["把肩膀放下来一点。","慢慢呼一口气。","允许自己留一点空白。","看一眼远处，再回来。","今天也值得被好好照顾。"]
+        case .friend: personal = ["要不要一起去接杯水？","今天也给自己留个好位置。","别皱眉啦，眉头也该轮休。","来，先伸个懒腰。","想好下一顿吃什么了吗？"]
+        case .dry: personal = ["本条文案无需回复收到。","眨眼成功，本次无需复盘。","今日建议已读，可以不回。","系统建议把肩膀移出耳朵附近。","伸懒腰申请已自动批准。"]
+        }
+        return (situational + personal).filter { $0 != previous }.randomElement() ?? previous
     }
 }

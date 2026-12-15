@@ -58,36 +58,53 @@ struct Icon:View {
 }
 struct Home: View {
     @Environment(\.panelPalette) private var palette
-    @State private var next = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var quote:String?
     @ObservedObject var app: Controller
     var body:some View {
         let p = app.plan.value(app.now)
+        let animated = app.live && app.moving && !reduce
+        let heading = app.mode == .time && (p.state == "已下班" || p.state == "休息日") ? "今日状态":app.mode.rawValue
         VStack(spacing:0) {
             HStack(spacing:4) {
                 Label("日进",systemImage:"sun.horizon.fill").font(.headline)
                 Spacer()
+                Icon(symbol:app.effects.sounds ? "speaker.wave.2" : "speaker.slash",
+                     hint:app.effects.sounds ? "静音日进" : "恢复日进音效") {
+                    app.effects.sounds.toggle()
+                }
                 Icon(symbol:app.hidden ? "eye.slash":"eye",hint:"隐藏或显示金额"){ app.privacy() }
                 Icon(symbol:"gearshape",hint:"设置"){ app.settings() }.disabled(app.hidden)
             }.padding(.horizontal,18).padding(.top,14)
             Button(action:app.cycle) {
                 VStack(spacing:4) {
-                    HStack(spacing:5) {
-                        Text(app.mode == .time && (p.state == "已下班" || p.state == "休息日") ? "今日状态":app.mode.rawValue)
-                        Image(systemName:"arrow.left.arrow.right").font(.system(size:10))
-                    }.font(.system(size:12,weight:.medium)).foregroundStyle(palette.moss)
+                    AmountHeading(title:heading,feedback:app.reward?.text,animated:animated)
                     LiveAmount(app:app,p:p)
                         .font(.system(size:44,weight:.medium,design:.rounded)).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.45).frame(height:54)
                 }.frame(maxWidth:.infinity).contentShape(Rectangle())
-            }.buttonStyle(.plain).help("切换今日收入、本月收入和下班倒计时").padding(.horizontal,16).padding(.top,15)
+            }.buttonStyle(.plain).help("切换今日收入、本月收入和下班倒计时").padding(.horizontal,16).padding(.top,24)
             Text(subtitle(p)).font(.system(size:12)).monospacedDigit().foregroundStyle(palette.moss).padding(.top,6)
             Divider().padding(.horizontal,21).padding(.top,19)
             stats(p)
             MomentRow(app:app,pay:p).padding(.horizontal,18).padding(.bottom,12)
-            Text(app.message(p))
+            let urgent = app.remaining <= 10 && app.remaining > 0 && p.state == "计薪中" && app.life.celebrate && app.effects.animated
+            let line = app.flash == nil && !urgent ? quote ?? app.message(p) : app.message(p)
+            Button {
+                quote = p.randomLine(voice:app.life.voice,activity:app.moment?.kind,excluding:line)
+                app.flash = nil
+            } label:{
+                Text(line).id(quote)
+                    .transition(.identity)
+            }
+                .clipped()
+                .buttonStyle(.plain).help("点击换一句").accessibilityHint("点击换一句")
+                .onChange(of:p.state) { quote = nil }
+                .onChange(of:app.moment?.kind) { quote = nil }
+                .onChange(of:app.life.voice) { quote = nil }
                 .font(.system(size:12)).foregroundStyle(palette.moss).lineLimit(1).minimumScaleFactor(0.85)
-                .padding(.horizontal,16).padding(.bottom,15)
-            footer(p)
+                .padding(.horizontal,16).padding(.bottom,23)
+            footer
         }.frame(width:344).foregroundStyle(palette.ink).background(palette.paper)
     }
     func subtitle(_ p:Pay)->String {
@@ -107,34 +124,54 @@ struct Home: View {
                     Text(String(format:"%.1f%%",progress*100)).monospacedDigit()
                 }
                 GeometryReader { g in
-                    Capsule().fill(palette.ink.opacity(0.1)).overlay(alignment:.leading) {
-                        Capsule().fill(palette.moss).frame(width:g.size.width*progress)
-                    }
+                    ZStack(alignment:.leading) {
+                        Capsule().fill(palette.ink.opacity(0.1)).frame(height:5)
+                        Capsule().fill(palette.moss).frame(width:g.size.width*progress,height:5)
+                            .overlay {
+                                if app.live && app.moving && !reduce, let reward = app.reward {
+                                    ProgressShine().id(reward.id)
+                                }
+                            }.clipShape(Capsule())
+                        if !month && app.effects.icons && !app.hidden {
+                            let icon = app.statusIcon(p)
+                            Group {
+                                if icon.first?.isASCII == true { Image(systemName:icon) }
+                                else { Text(icon) }
+                            }.font(.system(size:10)).frame(width:17,height:17)
+                            .foregroundStyle(palette.moss).background(palette.paper,in:Circle())
+                            .overlay(Circle().stroke(palette.moss.opacity(0.3)))
+                            .scaleEffect(app.live && app.moving && app.remaining > 0 && app.remaining <= 10 && app.remaining.isMultiple(of:2) ? 1.22:1)
+                            .animation(app.moving ? .easeInOut(duration:0.5) : nil,value:app.remaining)
+                            .offset(x:max(0,min(g.size.width-17,g.size.width*progress-8.5)))
+                        }
+                    }.frame(width:g.size.width,height:5,alignment:.leading)
                 }.frame(height:5)
                 HStack {
-                    Text(month ? "按排班估算" : p.state == "计薪中" ? p.note : p.state).monospacedDigit()
+                    Text(month ? "预计 "+cash(p.projected) : p.state == "计薪中" ? p.note : p.state).monospacedDigit()
                     Spacer()
                     if app.hidden { Text("金额已隐藏") }
-                    else if month { Text("预计 "+cash(p.projected)) }
+                    else if month { Button("硬通货  ›",action:app.goods).buttonStyle(.plain) }
                     else {
-                        Button { next.toggle() } label:{
-                            if next, let secs = p.nextUnit(price:app.format.price) {
-                                Text("下一个 "+app.format.unit+"  "+duration(secs))
-                            } else if next && (p.state == "计薪中" || p.onBreak) {
-                                Text("今天还差 "+cash((floor(p.earned/app.format.price)+1)*app.format.price-p.daily))
-                            } else {
-                                Text(app.format.unit+" "+String(format:"%.2f",p.earned/app.format.price))
+                        Button(action:app.goods) {
+                            HStack(spacing:4) {
+                                Text(app.format.unit+" "+app.format.selected.quantity(p.earned))
+                                Image(systemName:"chevron.right").font(.caption2)
                             }
-                        }.buttonStyle(.plain).monospacedDigit().help("切换为赚到下一份所需的计薪时间")
+                        }.buttonStyle(.plain).monospacedDigit().help("查看今日和本月的硬通货换算")
                     }
                 }.foregroundStyle(palette.moss)
-            }.font(.system(size:12)).padding(.horizontal,21).padding(.vertical,14)
+            }.font(.system(size:12)).padding(.horizontal,21).padding(.vertical,20)
     }
-    func footer(_ p:Pay)->some View {
+    var footer:some View {
         Group {
             Divider()
             HStack {
-                Text(app.outlook?.breakText ?? "排班").lineLimit(1)
+                if let outlook = app.outlook {
+                    let payday = outlook.untilPay == nil ? "" : " · " + outlook.paydayText
+                    Text(outlook.breakText + payday).lineLimit(1)
+                } else {
+                    Text("排班")
+                }
                 Spacer()
                 Button { app.journal() } label:{ Label("手记",systemImage:"book.closed") }
                     .buttonStyle(.plain).disabled(app.hidden).help("下班日报、年度报告与计时小票")
