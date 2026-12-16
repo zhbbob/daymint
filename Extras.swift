@@ -5,7 +5,7 @@ struct SectionTitle:View {
     let back:()->Void
     var body:some View {
         HStack {
-            Icon(symbol:"chevron.left",hint:"返回上一页",action:back)
+            Icon(symbol:"chevron.left",hint:dm("返回上一页"),action:back)
             Text(name).font(.title2.bold())
             Spacer()
         }
@@ -33,14 +33,14 @@ struct Schedule:View {
         let p = draft.value(date)
         let m = p.month
         VStack(alignment:.leading,spacing:15) {
-            SectionTitle(name:"\(m.number) 月排班",back:app.back)
+            SectionTitle(name:dm("{} 月排班", m.number),back:app.back)
             HStack {
-                Text("\(m.count) 个工作日").bold()
+                Text(dm("{} 个工作日", m.count)).bold()
                 Spacer()
-                if !app.hidden { Text("预计 "+cash(p.projected)).monospacedDigit() }
+                if !app.hidden { Text(dm("预计 ")+cash(p.projected)).monospacedDigit() }
             }.foregroundStyle(palette.moss)
             LazyVGrid(columns:cols,spacing:6) {
-                ForEach(["一","二","三","四","五","六","日"],id:\.self) { Text($0).font(.caption).foregroundStyle(palette.moss) }
+                ForEach([dm("一"),dm("二"),dm("三"),dm("四"),dm("五"),dm("六"),dm("日")],id:\.self) { Text($0).font(.caption).foregroundStyle(palette.moss) }
                 ForEach(0..<m.offset,id:\.self) { _ in Color.clear.frame(height:35) }
                 ForEach(m.shifts,id:\.day) { shift in
                     Button { draft.change(shift.day,in:m) } label:{
@@ -52,17 +52,17 @@ struct Schedule:View {
                             .overlay(alignment:.bottom) {
                                 if shift.override != nil { Circle().fill(Color.orange).frame(width:4,height:4).padding(.bottom,4) }
                             }
-                    }.buttonStyle(.plain).accessibilityLabel("\(shift.day) 日，"+(shift.work ? "上班":"休息"))
+                    }.buttonStyle(.plain).accessibilityLabel(dm("{} 日，", shift.day)+(shift.work ? dm("上班"):dm("休息")))
                 }
             }
             HStack {
-                Text("实心上班 · 浅色休息 · 橙圈今天")
+                Text(dm("实心上班 · 浅色休息 · 橙圈今天"))
                 Spacer()
-                Button("恢复本月") { draft.overrides = draft.overrides?.filter { !$0.key.hasPrefix(m.key) } }.buttonStyle(.plain).foregroundStyle(palette.moss).bold()
+                Button(dm("恢复本月")) { draft.overrides = draft.overrides?.filter { !$0.key.hasPrefix(m.key) } }.buttonStyle(.plain).foregroundStyle(palette.moss).bold()
             }.font(.caption)
-            Text(draft.hourly ? "点日期切换上班或休息。保存后按新的工作日数重算本月收入。" : "点日期切换上班或休息。月薪按调整后的工作日均分，本月累计会随之变化。")
+            Text(draft.hourly ? dm("点日期切换上班或休息。保存后按新的工作日数重算本月收入。") : dm("点日期切换上班或休息。月薪按调整后的工作日均分，本月累计会随之变化。"))
                 .font(.callout).foregroundStyle(palette.moss).fixedSize(horizontal:false,vertical:true)
-            Primary(title:"保存排班") { app.save(draft) }
+            Primary(title:dm("保存排班")) { app.save(draft) }
         }.padding(22).frame(width:344).foregroundStyle(palette.ink).background(palette.paper)
     }
 }

@@ -1,6 +1,10 @@
-# 日进 1.2
+# 日进 1.3
 
 适用于 Apple Silicon、macOS 14 及以上。使用 SwiftUI、AppKit 和 Sparkle。本机 ad hoc 签名，未经 Apple 公证。计薪与手记在本机完成。检查更新会连接 daymint.huib.in，工资与手记保存在本机。
+
+## 语言
+
+在首次设置工资或「设置 → 语言」中选择简体中文或 English。语言选择会在本机记住，工资、排班和手记会随当前语言继续使用。英文官网位于 [daymint.huib.in/en](https://daymint.huib.in/en/)。
 
 ## 更新
 

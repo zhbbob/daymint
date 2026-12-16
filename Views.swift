@@ -64,17 +64,17 @@ struct Home: View {
     var body:some View {
         let p = app.plan.value(app.now)
         let animated = app.live && app.moving && !reduce
-        let heading = app.mode == .time && (p.state == "已下班" || p.state == "休息日") ? "今日状态":app.mode.rawValue
+        let heading = app.mode == .time && (p.state == "已下班" || p.state == "休息日") ? dm("今日状态"):app.mode.rawValue.daymintLocalized
         VStack(spacing:0) {
             HStack(spacing:4) {
-                Label("日进",systemImage:"sun.horizon.fill").font(.headline)
+                Label(dm("日进"),systemImage:"sun.horizon.fill").font(.headline)
                 Spacer()
                 Icon(symbol:app.effects.sounds ? "speaker.wave.2" : "speaker.slash",
-                     hint:app.effects.sounds ? "静音日进" : "恢复日进音效") {
+                     hint:app.effects.sounds ? dm("静音日进") : dm("恢复日进音效")) {
                     app.effects.sounds.toggle()
                 }
-                Icon(symbol:app.hidden ? "eye.slash":"eye",hint:"隐藏或显示金额"){ app.privacy() }
-                Icon(symbol:"gearshape",hint:"设置"){ app.settings() }.disabled(app.hidden)
+                Icon(symbol:app.hidden ? "eye.slash":"eye",hint:dm("隐藏或显示金额")){ app.privacy() }
+                Icon(symbol:"gearshape",hint:dm("设置")){ app.settings() }.disabled(app.hidden)
             }.padding(.horizontal,18).padding(.top,14)
             Button(action:app.cycle) {
                 VStack(spacing:4) {
@@ -83,7 +83,7 @@ struct Home: View {
                         .font(.system(size:44,weight:.medium,design:.rounded)).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.45).frame(height:54)
                 }.frame(maxWidth:.infinity).contentShape(Rectangle())
-            }.buttonStyle(.plain).help("切换今日收入、本月收入和下班倒计时").padding(.horizontal,16).padding(.top,24)
+            }.buttonStyle(.plain).help(dm("切换今日收入、本月收入和下班倒计时")).padding(.horizontal,16).padding(.top,24)
             Text(subtitle(p)).font(.system(size:12)).monospacedDigit().foregroundStyle(palette.moss).padding(.top,6)
             Divider().padding(.horizontal,21).padding(.top,19)
             stats(p)
@@ -98,10 +98,11 @@ struct Home: View {
                     .transition(.identity)
             }
                 .clipped()
-                .buttonStyle(.plain).help("点击换一句").accessibilityHint("点击换一句")
+                .buttonStyle(.plain).help(dm("点击换一句")).accessibilityHint(dm("点击换一句"))
                 .onChange(of:p.state) { quote = nil }
                 .onChange(of:app.moment?.kind) { quote = nil }
                 .onChange(of:app.life.voice) { quote = nil }
+                .onChange(of:app.language) { quote = nil }
                 .font(.system(size:12)).foregroundStyle(palette.moss).lineLimit(1).minimumScaleFactor(0.85)
                 .padding(.horizontal,16).padding(.bottom,23)
             footer
@@ -109,9 +110,9 @@ struct Home: View {
     }
     func subtitle(_ p:Pay)->String {
         switch app.mode {
-        case .today: return app.hidden || p.state != "计薪中" ? p.state+"  ·  "+p.note : "本月 "+cash(p.monthly)+"  ·  秒薪 "+cash(p.rate,4)
-        case .month: return "本月排班 "+String(p.count)+" 天  ·  已完成 "+String(p.month.completed+(p.elapsed == p.total ? 1:0))+" 天"
-        case .time: return p.state == "休息日" || p.state == "已下班" ? p.note : p.state+"  ·  "+clock(app.plan.end)+" 下班"
+        case .today: return app.hidden || p.state != "计薪中" ? p.state.daymintLocalized+"  ·  "+p.note : dm("本月 ")+cash(p.monthly)+dm("  ·  秒薪 ")+cash(p.rate,4)
+        case .month: return dm("本月排班 ")+String(p.count)+dm(" 天  ·  已完成 ")+String(p.month.completed+(p.elapsed == p.total ? 1:0))+dm(" 天")
+        case .time: return p.state == "休息日" || p.state == "已下班" ? p.note : p.state.daymintLocalized+"  ·  "+clock(app.plan.end)+dm(" 下班")
         }
     }
     func stats(_ p:Pay)->some View {
@@ -119,7 +120,7 @@ struct Home: View {
             let progress = month ? p.monthProgress : p.progress
             return VStack(spacing:12) {
                 HStack {
-                    Text(month ? "本月进度":"今日进度").fontWeight(.medium)
+                    Text(month ? dm("本月进度"):dm("今日进度")).fontWeight(.medium)
                     Spacer()
                     Text(String(format:"%.1f%%",progress*100)).monospacedDigit()
                 }
@@ -147,17 +148,17 @@ struct Home: View {
                     }.frame(width:g.size.width,height:5,alignment:.leading)
                 }.frame(height:5)
                 HStack {
-                    Text(month ? "预计 "+cash(p.projected) : p.state == "计薪中" ? p.note : p.state).monospacedDigit()
+                    Text(month ? dm("预计 ")+cash(p.projected) : p.state == "计薪中" ? p.note : p.state.daymintLocalized).monospacedDigit()
                     Spacer()
-                    if app.hidden { Text("金额已隐藏") }
-                    else if month { Button("硬通货  ›",action:app.goods).buttonStyle(.plain) }
+                    if app.hidden { Text(dm("金额已隐藏")) }
+                    else if month { Button(dm("硬通货  ›"),action:app.goods).buttonStyle(.plain) }
                     else {
                         Button(action:app.goods) {
                             HStack(spacing:4) {
                                 Text(app.format.unit+" "+app.format.selected.quantity(p.earned))
                                 Image(systemName:"chevron.right").font(.caption2)
                             }
-                        }.buttonStyle(.plain).monospacedDigit().help("查看今日和本月的硬通货换算")
+                        }.buttonStyle(.plain).monospacedDigit().help(dm("查看今日和本月的硬通货换算"))
                     }
                 }.foregroundStyle(palette.moss)
             }.font(.system(size:12)).padding(.horizontal,21).padding(.vertical,20)
@@ -170,11 +171,11 @@ struct Home: View {
                     let payday = outlook.untilPay == nil ? "" : " · " + outlook.paydayText
                     Text(outlook.breakText + payday).lineLimit(1)
                 } else {
-                    Text("排班")
+                    Text(dm("排班"))
                 }
                 Spacer()
-                Button { app.journal() } label:{ Label("手记",systemImage:"book.closed") }
-                    .buttonStyle(.plain).disabled(app.hidden).help("下班日报、年度报告与计时小票")
+                Button { app.journal() } label:{ Label(dm("手记"),systemImage:"book.closed") }
+                    .buttonStyle(.plain).disabled(app.hidden).help(dm("下班日报、年度报告与计时小票"))
 
             }.font(.caption).foregroundStyle(palette.moss).padding(.horizontal,18).padding(.vertical,7)
         }
@@ -189,7 +190,7 @@ struct TimeInput:View {
         },set:{ d in
             let c = Calendar.current
             minutes = c.component(.hour,from:d)*60 + c.component(.minute,from:d)
-        }),displayedComponents:.hourAndMinute).labelsHidden().datePickerStyle(.field).environment(\.locale,Locale(identifier:"zh_CN"))
+        }),displayedComponents:.hourAndMinute).labelsHidden().datePickerStyle(.field).environment(\.locale,DaymintLanguage.current.locale)
     }
 }
 struct Setup:View {
@@ -207,21 +208,22 @@ struct Setup:View {
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
             if app.ready {
-                SectionTitle(name:"薪资与工时", back:app.back)
+                SectionTitle(name:dm("薪资与工时"), back:app.back)
             } else {
-                HStack { Text("日进").font(.title2.bold()); Spacer(); Icon(symbol:"xmark",hint:"关闭面板"){ app.pop.performClose(nil) } }
+                HStack { Text(dm("日进")).font(.title2.bold()); Spacer(); Icon(symbol:"xmark",hint:dm("关闭面板")){ app.pop.performClose(nil) } }
             }
-            Text(app.ready ? "保存后，本月收入将按新排班重新计算。" : "填好工资，看看今天已经赚了多少。").foregroundStyle(palette.moss).font(.callout)
+            if !app.ready { LanguagePicker(app:app) }
+            Text(app.ready ? dm("保存后，本月收入将按新排班重新计算。") : dm("填好工资，看看今天已经赚了多少。")).foregroundStyle(palette.moss).font(.callout)
             Picker("",selection:$draft.hourly) {
-                Text("月薪").tag(false)
-                Text("时薪").tag(true)
+                Text(dm("月薪")).tag(false)
+                Text(dm("时薪")).tag(true)
             }.pickerStyle(.segmented).labelsHidden()
             HStack {
                 Text("¥").foregroundStyle(palette.moss)
-                TextField("输入金额",text:$draft.salary).focused($focus).textFieldStyle(.plain)
-                Text(draft.hourly ? "/ 小时":"/ 月").font(.callout)
+                TextField(dm("输入金额"),text:$draft.salary).focused($focus).textFieldStyle(.plain)
+                Text(draft.hourly ? dm("/ 小时"):dm("/ 月")).font(.callout)
             }.font(.title2.monospacedDigit()).padding(12).background(palette.paper,in:RoundedRectangle(cornerRadius:10)).overlay(RoundedRectangle(cornerRadius:10).stroke(palette.moss.opacity(focus ? 1:0.65)))
-            Text("每周工作日").font(.headline)
+            Text(dm("每周工作日")).font(.headline)
             HStack(spacing:7) {
                 ForEach(0..<7,id:\.self) { i in
                     let day = (i+1)%7+1
@@ -229,31 +231,31 @@ struct Setup:View {
                     Button {
                         if on { draft.days.remove(day) } else { draft.days.insert(day) }
                     } label:{
-                        Text(["一","二","三","四","五","六","日"][i]).frame(width:36,height:34).foregroundStyle(on ? palette.paper:palette.ink).background(on ? palette.moss:palette.ink.opacity(0.07),in:Circle())
+                        Text([dm("一"),dm("二"),dm("三"),dm("四"),dm("五"),dm("六"),dm("日")][i]).frame(width:36,height:34).foregroundStyle(on ? palette.paper:palette.ink).background(on ? palette.moss:palette.ink.opacity(0.07),in:Circle())
                     }.buttonStyle(.plain)
                 }
             }
-            HStack { Text("上下班"); Spacer(); TimeInput(minutes:$draft.start); Text("至"); TimeInput(minutes:$draft.end) }
+            HStack { Text(dm("上下班")); Spacer(); TimeInput(minutes:$draft.start); Text(dm("至")); TimeInput(minutes:$draft.end) }
             HStack {
-                Toggle("午休",isOn:$draft.rest).toggleStyle(.checkbox)
+                Toggle(dm("午休"),isOn:$draft.rest).toggleStyle(.checkbox)
                 Spacer()
-                Group { TimeInput(minutes:$draft.lunch); Text("至"); TimeInput(minutes:$draft.back) }.disabled(!draft.rest)
+                Group { TimeInput(minutes:$draft.lunch); Text(dm("至")); TimeInput(minutes:$draft.back) }.disabled(!draft.rest)
             }
             HStack {
-                Toggle("晚餐休息",isOn:dinnerBinding(\.enabled)).toggleStyle(.checkbox)
+                Toggle(dm("晚餐休息"),isOn:dinnerBinding(\.enabled)).toggleStyle(.checkbox)
                 Spacer()
-                Group { TimeInput(minutes:dinnerBinding(\.start)); Text("至"); TimeInput(minutes:dinnerBinding(\.end)) }.disabled(draft.dinner?.enabled != true)
+                Group { TimeInput(minutes:dinnerBinding(\.start)); Text(dm("至")); TimeInput(minutes:dinnerBinding(\.end)) }.disabled(draft.dinner?.enabled != true)
             }
             Group {
                 if let err = draft.error {
-                    Text(draft.salary.isEmpty ? "工资仅保存在本机。按每周排班估算，可手动调整节假日。" : err)
+                    Text(draft.salary.isEmpty ? dm("工资仅保存在本机。按每周排班估算，可手动调整节假日。") : err)
                 } else {
                     let p = draft.value(Date())
-                    Text("本月排班 "+String(p.count)+" 天，预计每天 "+cash(p.daily)+"。\n按排班自动累计，工资仅保存在本机。")
+                    Text(dm("本月排班 ")+String(p.count)+dm(" 天，预计每天 ")+cash(p.daily)+dm("。\n按排班自动累计，工资仅保存在本机。"))
                 }
             }.font(.callout).foregroundStyle(palette.moss).frame(height:40,alignment:.leading)
             Button { app.save(draft) } label:{
-                Text(app.ready ? "保存":"开始计薪").font(.headline).frame(maxWidth:.infinity).padding(.vertical,12).background(palette.moss,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(palette.paper)
+                Text(app.ready ? dm("保存"):dm("开始计薪")).font(.headline).frame(maxWidth:.infinity).padding(.vertical,12).background(palette.moss,in:RoundedRectangle(cornerRadius:11)).foregroundStyle(palette.paper)
             }.buttonStyle(.plain).keyboardShortcut(.defaultAction).disabled(draft.error != nil).opacity(draft.error == nil ? 1:0.45)
         }.padding(25).frame(width:344).foregroundStyle(palette.ink).background(palette.paper).tint(palette.moss).onAppear { focus = true }
     }
@@ -265,11 +267,11 @@ struct Mini:View {
         let p = app.plan.value(app.now)
         HStack {
             VStack(alignment:.leading,spacing:4) {
-                Text(app.mode.rawValue+"  ·  "+p.state).font(.caption).foregroundStyle(palette.moss)
+                Text(app.mode.rawValue.daymintLocalized+"  ·  "+p.state.daymintLocalized).font(.caption).foregroundStyle(palette.moss)
                 Text(p.display(app.mode,hidden:app.hidden)).font(.system(size:22,weight:.medium,design:.rounded)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
             }.allowsHitTesting(false)
             Spacer()
-            Icon(symbol:"xmark",hint:"收起"){ app.pin() }
+            Icon(symbol:"xmark",hint:dm("收起")){ app.pin() }
         }.padding(.leading,17).padding(.trailing,8).frame(width:212,height:80).foregroundStyle(palette.ink).background(palette.paper,in:RoundedRectangle(cornerRadius:18))
     }
 }

@@ -9,10 +9,10 @@ struct EffectsPage: View {
     @State private var expanded = false
     var body: some View {
         VStack(alignment:.leading,spacing:13) {
-            SectionTitle(name:"动效与声音",back:app.back)
-            Picker("设置",selection:$audio) {
-                Text("动效").tag(false)
-                Text("声音").tag(true)
+            SectionTitle(name:dm("动效与声音"),back:app.back)
+            Picker(dm("设置"),selection:$audio) {
+                Text(dm("动效")).tag(false)
+                Text(dm("声音")).tag(true)
             }.pickerStyle(.segmented).labelsHidden()
             ScrollView {
                 VStack(alignment:.leading,spacing:13) {
@@ -22,58 +22,58 @@ struct EffectsPage: View {
         }.padding(20).frame(width:344).foregroundStyle(palette.ink).background(palette.paper).tint(palette.moss)
     }
     @ViewBuilder var motionSettings: some View {
-        Picker("强度",selection:$app.effects.intensity) {
-            ForEach(Intensity.allCases,id:\.self) { Text($0.rawValue) }
+        Picker(dm("强度"),selection:$app.effects.intensity) {
+            ForEach(Intensity.allCases,id:\.self) { Text($0.rawValue.daymintLocalized) }
         }.pickerStyle(.segmented)
         HStack {
-            Toggle("状态图标",isOn:$app.effects.icons)
+            Toggle(dm("状态图标"),isOn:$app.effects.icons)
             Spacer()
             Toggle("Emoji",isOn:$app.effects.emoji).disabled(!app.effects.icons)
         }
-        Toggle("数字滚动",isOn:$app.effects.rolling)
+        Toggle(dm("数字滚动"),isOn:$app.effects.rolling)
         if app.reduced {
-            Text("系统已开启「减少动态效果」").foregroundStyle(palette.moss)
+            Text(dm("系统已开启「减少动态效果」")).foregroundStyle(palette.moss)
         } else if app.effects.animated {
-            Toggle("小票打印动画",isOn:$app.effects.printing)
+            Toggle(dm("小票打印动画"),isOn:$app.effects.printing)
         }
-        Toggle("收入里程碑与下班庆祝",isOn:Binding(get:{app.life.celebrate},set:{ enabled in
+        Toggle(dm("收入里程碑与下班庆祝"),isOn:Binding(get:{app.life.celebrate},set:{ enabled in
             var life = app.life
             life.celebrate = enabled
             app.updateLife(life)
         }))
     }
     @ViewBuilder var audioSettings: some View {
-        Toggle("开启音效",isOn:$app.effects.sounds)
+        Toggle(dm("开启音效"),isOn:$app.effects.sounds)
         if app.effects.sounds {
-            Picker("音色",selection:$app.effects.tone) {
-                ForEach(Tone.allCases,id:\.self) { Text($0.rawValue) }
+            Picker(dm("音色"),selection:$app.effects.tone) {
+                ForEach(Tone.allCases,id:\.self) { Text($0.rawValue.daymintLocalized) }
             }.pickerStyle(.segmented)
             HStack {
-                Text("音量")
-                Slider(value:$app.effects.volume,in:0...1).accessibilityLabel("音量")
+                Text(dm("音量"))
+                Slider(value:$app.effects.volume,in:0...1).accessibilityLabel(dm("音量"))
                 Text("\(Int((app.effects.volume*100).rounded()))%").monospacedDigit().frame(width:40,alignment:.trailing)
             }
-            Toggle("仅耳机播放",isOn:$app.effects.headphones).onChange(of:app.effects.headphones) { notice = "" }
-            Toggle("仅面板展开时播放",isOn:$app.effects.panelOnly)
+            Toggle(dm("仅耳机播放"),isOn:$app.effects.headphones).onChange(of:app.effects.headphones) { notice = "" }
+            Toggle(dm("仅面板展开时播放"),isOn:$app.effects.panelOnly)
             HStack {
-                Picker("试听",selection:$previewCue) {
-                    ForEach(Cue.allCases,id:\.self) { Text($0.rawValue) }
+                Picker(dm("试听"),selection:$previewCue) {
+                    ForEach(Cue.allCases,id:\.self) { Text($0.rawValue.daymintLocalized) }
                 }.labelsHidden()
-                Button("试听") {
+                Button(dm("试听")) {
                     if app.disguised {
-                        notice = "伪装模式已静音"
+                        notice = dm("伪装模式已静音")
                     } else if app.effects.headphones && !OutputRoute.headphones {
-                        notice = "未识别到耳机，已静音"
+                        notice = dm("未识别到耳机，已静音")
                     } else {
-                        notice = app.chimes.play(previewCue,settings:app.effects,preview:true) ? "" : "音效播放失败"
+                        notice = app.chimes.play(previewCue,settings:app.effects,preview:true) ? "" : dm("音效播放失败")
                     }
                 }
             }
             if !notice.isEmpty { Text(notice).font(.caption).foregroundStyle(palette.moss) }
-            DisclosureGroup("选择提示事件",isExpanded:$expanded) {
+            DisclosureGroup(dm("选择提示事件"),isExpanded:$expanded) {
                 LazyVGrid(columns:[GridItem(.flexible(),alignment:.leading),GridItem(.flexible(),alignment:.leading)],spacing:10) {
                     ForEach(Cue.allCases,id:\.self) { cue in
-                        Toggle(cue.rawValue,isOn:Binding(get:{app.effects.cues.contains(cue)},set:{ enabled in
+                        Toggle(cue.rawValue.daymintLocalized,isOn:Binding(get:{app.effects.cues.contains(cue)},set:{ enabled in
                             if enabled { app.effects.cues.insert(cue) }
                             else { app.effects.cues.remove(cue) }
                         })).font(.callout)
@@ -81,7 +81,7 @@ struct EffectsPage: View {
                 }.padding(.top,8)
             }
         } else {
-            Text("开启后可试听四种音色，按事件选择提示音。").font(.callout).foregroundStyle(palette.moss)
+            Text(dm("开启后可试听四种音色，按事件选择提示音。")).font(.callout).foregroundStyle(palette.moss)
         }
     }
 }
@@ -96,7 +96,7 @@ struct AmountHeading: View {
         HStack(spacing:5) {
             if let feedback {
                 if feedback == "✦" {
-                    Label("收入里程碑",systemImage:"sparkle")
+                    Label(dm("收入里程碑"),systemImage:"sparkle")
                 } else {
                     Text(feedback).monospacedDigit()
                         .foregroundStyle(feedback.hasPrefix("+") ? adaptive(0x895200,0xffd14d) : palette.ink)

@@ -65,9 +65,9 @@ extension Controller {
            let line = p.closingLine(seconds:remaining) { return line }
         if !hidden && moment == nil && p.state == "计薪中" {
             if let forecast = outlook, forecast.shiftsToBreak == 1 && p.progress >= 0.75 && s < 20 {
-                return "再过 "+p.countdown+"，连休 "+String(forecast.restDays)+" 天。"
+                return dm("再过 ")+p.countdown+dm("，连休 ")+String(forecast.restDays)+dm(" 天。")
             }
-            if life.costs > 0 && (20..<40).contains(s) { return p.earned >= life.costs ? "今天的固定开销已经赚回来了。" : "今天回本还差 "+cash(life.costs-p.earned) }
+            if life.costs > 0 && (20..<40).contains(s) { return p.earned >= life.costs ? dm("今天的固定开销已经赚回来了。") : dm("今天回本还差 ")+cash(life.costs-p.earned) }
         }
         return p.phrase(life.voice,moment?.kind,format,hidden)
     }

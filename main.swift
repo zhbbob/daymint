@@ -11,6 +11,19 @@ import AVFoundation
             if !effects.sounds || oldValue.headphones != effects.headphones { chimes.stop() }
         }
     }
+    @Published private(set) var language = DaymintLanguage.current
+
+    func setLanguage(_ value:DaymintLanguage) {
+        guard language != value else { return }
+        UserDefaults.standard.set(value.rawValue,forKey:DaymintLanguage.preference)
+        language = value
+        result = nil
+        flash = nil
+        reward = nil
+        item.button?.toolTip = dm("日进 · 左击展开 · 右击切换模式 · ⌥ 单击隐藏或显示")
+        drawStatus(ready ? plan.value(now) : nil)
+    }
+
     let chimes = Chimes()
     let statusEffects = StatusEffects()
     @Published var settlement = Settlement()
@@ -74,7 +87,7 @@ import AVFoundation
             b.action = #selector(toggle)
             b.sendAction(on:[.leftMouseUp,.rightMouseUp])
             b.font = .monospacedDigitSystemFont(ofSize:13,weight:.medium)
-            b.toolTip = "日进 · 左击展开 · 右击切换模式 · ⌥ 单击隐藏或显示"
+            b.toolTip = dm("日进 · 左击展开 · 右击切换模式 · ⌥ 单击隐藏或显示")
         }
         tick()
         let t = Timer(timeInterval:1,target:self,selector:#selector(tick),userInfo:nil,repeats:true)
@@ -355,8 +368,8 @@ import AVFoundation
         let entry = archive(m,until:end)
         let secs = entry.seconds
         let p = plan.value(m.start)
-        let summary = m.kind.rawValue+" "+duration(secs)
-        result = hidden ? summary : summary+(m.kind == .extra ? "  ·  折合 "+cash(p.effectiveRate(extra:secs))+"/时":"  ·  已赚 "+cash(Double(secs)*p.rate))
+        let summary = m.kind.rawValue.daymintLocalized+" "+duration(secs)
+        result = hidden ? summary : summary+(m.kind == .extra ? dm("  ·  折合 ")+cash(p.effectiveRate(extra:secs))+dm("/时"):dm("  ·  已赚 ")+cash(Double(secs)*p.rate))
         resultUntil = end.addingTimeInterval(6)
         clearMoment()
         let showTicket = live && pop.isShown && !hidden && !smoke

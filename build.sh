@@ -25,7 +25,7 @@ tar -xf "$archive" -C "$cache"
 mkdir -p "$out/Frameworks"
 ditto "$cache/Sparkle.framework" "$out/Frameworks/Sparkle.framework"
 cp "$cache/LICENSE" "$out/Resources/Sparkle-LICENSE"
-xcrun swiftc -F "$out/Frameworks" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks -module-cache-path "$cache" -target arm64-apple-macosx14.0 Pay.swift Views.swift Extras.swift Moments.swift Journal.swift Studio.swift Reports.swift Palette.swift Feedback.swift Audio.swift Motion.swift MotionViews.swift Goods.swift main.swift -o "$out/MacOS/Daymint"
+xcrun swiftc -F "$out/Frameworks" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks -module-cache-path "$cache" -target arm64-apple-macosx14.0 Language.swift Pay.swift Views.swift Extras.swift Moments.swift Journal.swift Studio.swift Reports.swift Palette.swift Feedback.swift Audio.swift Motion.swift MotionViews.swift Goods.swift main.swift -o "$out/MacOS/Daymint"
 cat > "$out/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -33,8 +33,8 @@ cat > "$out/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>in.huib.daymint</string>
 <key>CFBundleExecutable</key><string>Daymint</string>
 <key>CFBundleIconFile</key><string>Daymint.icns</string>
-<key>CFBundleVersion</key><string>18</string>
-<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>CFBundleVersion</key><string>19</string>
+<key>CFBundleShortVersionString</key><string>1.3</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>SUFeedURL</key><string>https://daymint.huib.in/updates/preview.xml</string>

@@ -118,13 +118,13 @@ extension Pay {
     func closingLine(seconds: Int) -> String? {
         guard state == "计薪中", seconds > 0 else { return nil }
         switch seconds {
-        case 1...10: return "下班倒计时  ·  \(seconds)"
-        case 11...60: return "请确认随身物品。"
-        case 61...300: return "键盘已进入预关机状态。"
-        case 301...600: return "自由正在加载。"
-        case 601...900: return "此时不宜开启新需求。"
-        case 901...1800: return "可以开始有序收尾了。"
-        case 1801...3600: return "最后一小时，保持低调。"
+        case 1...10: return dm("下班倒计时  ·  {}", seconds)
+        case 11...60: return dm("请确认随身物品。")
+        case 61...300: return dm("键盘已进入预关机状态。")
+        case 301...600: return dm("自由正在加载。")
+        case 601...900: return dm("此时不宜开启新需求。")
+        case 901...1800: return dm("可以开始有序收尾了。")
+        case 1801...3600: return dm("最后一小时，保持低调。")
         default: return nil
         }
     }

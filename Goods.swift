@@ -18,8 +18,8 @@ struct BarOptions:View {
 
     private func description(_ style:BarStyle)->String {
         switch style {
-        case .normal: return "跟随面板 · 每秒更新"
-        case .batch: return "按间隔更新金额"
+        case .normal: return dm("跟随面板 · 每秒更新")
+        case .batch: return dm("按间隔更新金额")
         case .speed: return "↑ 248.6 KB/s"
         case .energy: return "⚡︎ 64.2%"
         }
@@ -27,7 +27,7 @@ struct BarOptions:View {
 
     var body:some View {
         VStack(alignment:.leading,spacing:10) {
-            SectionTitle(name:"菜单栏与硬通货",back:app.back)
+            SectionTitle(name:dm("菜单栏与硬通货"),back:app.back)
             VStack(spacing:2) {
                 ForEach(BarStyle.allCases,id:\.self) { style in
                     let selected = app.format.style == style
@@ -51,16 +51,16 @@ struct BarOptions:View {
             if app.format.style == .batch {
                 let interval = app.format.interval
                 HStack {
-                    Stepper("最短 \(interval.lowerBound) 秒",value:seconds(true),in:3...120)
+                    Stepper(dm("最短 {} 秒", interval.lowerBound),value:seconds(true),in:3...120)
                     Spacer()
-                    Stepper("最长 \(interval.upperBound) 秒",value:seconds(false),in:3...120)
+                    Stepper(dm("最长 {} 秒", interval.upperBound),value:seconds(false),in:3...120)
                 }
-                Text(interval.lowerBound == interval.upperBound ? "按固定间隔入账" : "每次随机选择间隔，按实际计薪时间结算")
+                Text(interval.lowerBound == interval.upperBound ? dm("按固定间隔入账") : dm("每次随机选择间隔，按实际计薪时间结算"))
                     .font(.caption).foregroundStyle(palette.moss)
             }
-            Toggle("菜单栏显示金色增量",isOn:Binding(get:{app.format.showsGain != false},set:app.setShowsGain))
+            Toggle(dm("菜单栏显示金色增量"),isOn:Binding(get:{app.format.showsGain != false},set:app.setShowsGain))
                 .disabled(app.disguised)
-            Toggle("面板流畅刷新",isOn:Binding(get:{app.format.fast},set:{ value in
+            Toggle(dm("面板流畅刷新"),isOn:Binding(get:{app.format.fast},set:{ value in
                 var draft = app.format
                 draft.fast = value
                 app.applyFormat(draft)
@@ -68,9 +68,9 @@ struct BarOptions:View {
             Divider()
             Button(action:app.goods) {
                 HStack {
-                    Text("硬通货提醒")
+                    Text(dm("硬通货提醒"))
                     Spacer()
-                    Text(app.format.tracked.isEmpty ? "未开启" : "已选 \(app.format.tracked.count) 项").foregroundStyle(palette.moss)
+                    Text(app.format.tracked.isEmpty ? dm("未开启") : dm("已选 {} 项", app.format.tracked.count)).foregroundStyle(palette.moss)
                     Image(systemName:"chevron.right").font(.caption)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
@@ -88,24 +88,24 @@ struct GoodsPage:View {
         let month = pay.daily*Double(pay.month.completed)+today
         VStack(alignment:.leading,spacing:10) {
             HStack {
-                SectionTitle(name:"硬通货详情",back:app.back)
-                Icon(symbol:"plus",hint:"添加自定义硬通货") {
+                SectionTitle(name:dm("硬通货详情"),back:app.back)
+                Icon(symbol:"plus",hint:dm("添加自定义硬通货")) {
                     app.present(GoodEditor(app:app,item:nil))
                 }
             }
-            Picker("达成提醒",selection:Binding(get:{app.format.monthlyGoods == true},set:{ monthly in
+            Picker(dm("达成提醒"),selection:Binding(get:{app.format.monthlyGoods == true},set:{ monthly in
                 var draft = app.format
                 draft.monthlyGoods = monthly
                 app.applyFormat(draft)
             })) {
-                Text("按今日").tag(false)
-                Text("按本月").tag(true)
+                Text(dm("按今日")).tag(false)
+                Text(dm("按本月")).tag(true)
             }.pickerStyle(.segmented)
             HStack(spacing:6) {
-                Text("提醒 · 可多选")
+                Text(dm("提醒 · 可多选"))
                 Spacer()
-                Text("今日").frame(width:64,alignment:.trailing)
-                Text("本月").frame(width:70,alignment:.trailing)
+                Text(dm("今日")).frame(width:64,alignment:.trailing)
+                Text(dm("本月")).frame(width:70,alignment:.trailing)
                 Color.clear.frame(width:28,height:1)
             }.font(.caption).foregroundStyle(palette.moss)
             ScrollView {
@@ -119,16 +119,16 @@ struct GoodsPage:View {
             let total = app.format.monthlyGoods == true ? month : today
             if let next = app.format.nextReminder(at:total) {
                 HStack {
-                    Text("再赚 " + cash(next.gap(total)) + " 达成 " + next.unit)
+                    Text(dm("再赚 ") + cash(next.gap(total)) + dm(" 达成 ") + next.unit)
                     Spacer()
-                    Button("全部关闭") {
+                    Button(dm("全部关闭")) {
                         var draft = app.format
                         draft.reminders = []
                         app.applyFormat(draft)
                     }.buttonStyle(.plain).foregroundStyle(palette.moss)
                 }.font(.caption.monospacedDigit())
             } else {
-                Text("勾选后，每赚够一份就提醒，累计收入不扣减。").font(.caption)
+                Text(dm("勾选后，每赚够一份就提醒，累计收入不扣减。")).font(.caption)
             }
         }.padding(20).frame(width:344).foregroundStyle(palette.ink).background(palette.paper).tint(palette.moss)
     }
@@ -145,7 +145,7 @@ struct GoodsPage:View {
                     Image(systemName:selected ? "checkmark.circle.fill":"circle").foregroundStyle(palette.moss)
                     Text(item.unit).font(.title3).frame(width:21)
                     VStack(alignment:.leading,spacing:2) {
-                        Text(item.name).font(.callout.weight(.medium)).lineLimit(1)
+                        Text(item.localizedName).font(.callout.weight(.medium)).lineLimit(1).help(item.localizedName)
                         Text("¥"+String(format:"%.9g",item.price))
                             .font(.caption).foregroundStyle(palette.moss)
                     }
@@ -154,7 +154,7 @@ struct GoodsPage:View {
                     Text(item.quantity(month)).frame(width:70,alignment:.trailing)
                 }.padding(.leading,4).padding(.vertical,6).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected:[])
-            Icon(symbol:"pencil",hint:"修改"+item.name) { app.present(GoodEditor(app:app,item:item)) }
+            Icon(symbol:"pencil",hint:dm("修改")+item.localizedName) { app.present(GoodEditor(app:app,item:item)) }
         }.font(.callout.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.65)
         .background(selected ? palette.moss.opacity(0.1):.clear,in:RoundedRectangle(cornerRadius:8))
     }
@@ -172,7 +172,7 @@ struct GoodEditor:View {
         self.app = app
         self.item = item
         _unit = State(initialValue:item?.unit ?? "")
-        _name = State(initialValue:item?.name ?? "")
+        _name = State(initialValue:item?.localizedName ?? "")
         _price = State(initialValue:item.map { String(format:"%.9g",$0.price) } ?? "")
     }
 
@@ -182,16 +182,17 @@ struct GoodEditor:View {
         let label = name.trimmingCharacters(in:.whitespacesAndNewlines)
         let valid = unit.count == 1 && !unit.contains(where:\.isWhitespace) && !duplicate && !label.isEmpty && (0.01...9999999).contains(value)
         VStack(alignment:.leading,spacing:15) {
-            SectionTitle(name:item == nil ? "添加硬通货":"编辑硬通货",back:app.back)
+            SectionTitle(name:item == nil ? dm("添加硬通货"):dm("编辑硬通货"),back:app.back)
             Grid(alignment:.leading,horizontalSpacing:14,verticalSpacing:14) {
-                GridRow { Text("图标"); TextField("一个符号或 Emoji",text:$unit) }
-                GridRow { Text("名称"); TextField("硬通货名称",text:$name) }
-                GridRow { Text("单价"); TextField("人民币（元）",text:$price) }
+                GridRow { Text(dm("图标")); TextField(dm("一个符号或 Emoji"),text:$unit) }
+                GridRow { Text(dm("名称")); TextField(dm("硬通货名称"),text:$name) }
+                GridRow { Text(dm("单价")); TextField(dm("人民币（元）"),text:$price) }
             }.textFieldStyle(.roundedBorder)
-            if duplicate { Text("这个图标已被使用，请换一个。").font(.caption).foregroundStyle(.red) }
-            Primary(title:"保存",enabled:valid) {
+            if duplicate { Text(dm("这个图标已被使用，请换一个。")).font(.caption).foregroundStyle(.red) }
+            Primary(title:dm("保存"),enabled:valid) {
                 var draft = app.format
-                let changed = Good(unit,label,value)
+                let savedName = item.flatMap { $0.localizedName == label ? $0.name : nil } ?? label
+                let changed = Good(unit,savedName,value)
                 if let item {
                     guard draft.replace(item.unit,with:changed) else { return }
                 } else {

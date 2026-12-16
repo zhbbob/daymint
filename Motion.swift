@@ -104,7 +104,7 @@ private final class StatusContent: NSView {
         content.frame = NSRect(x:0,y:0,width:length,height:height)
         let accessible = [name.isEmpty ? nil : accessibilityIcon(name),title,gain]
             .compactMap { $0 }.joined(separator:" ")
-        button.setAccessibilityLabel(title.isEmpty ? "日进，金额已隐藏" : "日进 " + accessible)
+        button.setAccessibilityLabel(title.isEmpty ? dm("日进，金额已隐藏") : dm("日进 ") + accessible)
     }
 
     private func accessibilityIcon(_ name:String) -> String? {
@@ -208,15 +208,15 @@ extension Controller {
         if let award {
             let item = award.item
             reward = Pulse(text:item.unit + " +" + String(award.count),icon:item.unit)
-            flash = "又赚到 \(award.count) 份 " + item.name
+            flash = dm("又赚到 {} 份 ", award.count) + item.localizedName
         } else if life.celebrate && finish {
-            flash = ["今日劳动已售罄。","下班啦，接下来的时间归你。","今天的你，成功赎回了自己。","本日服务器即将停止响应。"].randomElement()
-            if moving { reward = Pulse(text:"下班啦") }
+            flash = [dm("今日劳动已售罄。"),dm("下班啦，接下来的时间归你。"),dm("今天的你，成功赎回了自己。"),dm("本日服务器即将停止响应。")].randomElement()
+            if moving { reward = Pulse(text:dm("下班啦")) }
         } else if life.celebrate && moving && !batchActive {
             if let special = pay.milestone(since:prior) {
                 flash = special
             } else if pay.crossings(since:prior,unit:effects.intensity.threshold) > 0 {
-                flash = "今天已赚 "+cash(pay.earned)
+                flash = dm("今天已赚 ")+cash(pay.earned)
             } else { return }
             if format.style == .normal && reward?.icon == nil { reward = Pulse(text:"✦") }
         } else { return }
@@ -260,7 +260,7 @@ extension Controller {
 
     func drawStatus(_ pay: Pay?) {
         guard let pay, !hidden else {
-            statusEffects.draw(item,title:ready ? "" : "日进",icon:ready ? "eye.slash":"sun.horizon.fill")
+            statusEffects.draw(item,title:ready ? "" : dm("日进"),icon:ready ? "eye.slash":"sun.horizon.fill")
             return
         }
         let title = batchActive ? cash(menuBarIncome(pay)) : format.label(pay,mode,hidden:false)

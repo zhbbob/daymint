@@ -40,6 +40,7 @@ struct PanelColors<Content: View>: View {
     let content: Content
     var body: some View {
         content.environment(\.panelPalette,app.life.palette ?? .graphite)
+            .environment(\.locale,app.language.locale)
     }
 }
 

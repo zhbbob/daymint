@@ -14,48 +14,48 @@ struct MomentRow:View {
                 HStack(spacing:8) {
                     if app.live && app.moving && !pay.onBreak { ActivityMark(kind:m.kind) }
                     VStack(alignment:.leading,spacing:3) {
-                        Text(m.kind.rawValue+"  ·  "+duration(secs)+(pay.onBreak ? "  暂停":"")).bold()
+                        Text(m.kind.rawValue.daymintLocalized+"  ·  "+duration(secs)+(pay.onBreak ? dm("  暂停"):"")).bold()
                         if !app.hidden {
                             if extra {
-                                Text(cash(pay.rate*3600)+" → "+cash(pay.effectiveRate(extra:full))+" / 时  "+String(format:"−%.1f%%",100*Double(full)/Double(pay.total+full)))
+                                Text(cash(pay.rate*3600)+" → "+cash(pay.effectiveRate(extra:full))+dm(" / 时  ")+String(format:"−%.1f%%",100*Double(full)/Double(pay.total+full)))
                                     .foregroundStyle(adaptive(0xad3824,0xffaa83))
                             } else {
                                 let cost = Double(app.life.people)*app.life.hourly*Double(secs)/3600
-                                Text("已赚 "+cash(Double(secs)*pay.rate)+(m.kind == .meeting && app.life.hourly > 0 ? " · 团队约 "+cash(cost):" · 已计入今日"))
+                                Text(dm("已赚 ")+cash(Double(secs)*pay.rate)+(m.kind == .meeting && app.life.hourly > 0 ? dm(" · 团队约 ")+cash(cost):dm(" · 已计入今日")))
                             }
                         }
                     }.lineLimit(1).minimumScaleFactor(0.65)
                     Spacer(minLength:0)
-                    Button("结束",action:app.finish).buttonStyle(.plain).padding(.horizontal,12).padding(.vertical,7).background(palette.moss,in:Capsule()).foregroundStyle(palette.paper)
+                    Button(dm("结束"),action:app.finish).buttonStyle(.plain).padding(.horizontal,12).padding(.vertical,7).background(palette.moss,in:Capsule()).foregroundStyle(palette.paper)
                 }
             } else if let result = app.result {
                 HStack {
                     if !app.hidden, let entry = app.books[dateKey(app.now)]?.entries.last {
-                        Icon(symbol:"receipt",hint:"查看小票"){ app.receipt(entry) }
+                        Icon(symbol:"receipt",hint:dm("查看小票")){ app.receipt(entry) }
                     }
                     Text(result).fontWeight(.medium).lineLimit(1).minimumScaleFactor(0.65)
                     Spacer()
-                    Icon(symbol:"xmark",hint:"关闭小结"){ app.result = nil }
+                    Icon(symbol:"xmark",hint:dm("关闭小结")){ app.result = nil }
                 }
             } else if pay.state == "已下班" {
                 HStack {
-                    Text("今天的收入已封顶")
+                    Text(dm("今天的收入已封顶"))
                     Spacer()
-                    Button("开始无偿加班计时"){ app.begin(.extra) }.buttonStyle(.plain).bold()
+                    Button(dm("开始无偿加班计时")){ app.begin(.extra) }.buttonStyle(.plain).bold()
                 }
             } else if pay.state == "休息日" {
                 HStack {
-                    Text("今天休息，慢慢来")
+                    Text(dm("今天休息，慢慢来"))
                     Spacer()
-                    Button("今天补班"){ app.workToday() }.buttonStyle(.plain).bold()
+                    Button(dm("今天补班")){ app.workToday() }.buttonStyle(.plain).bold()
                 }
             } else {
                 HStack(spacing:9) {
                     ForEach([Activity.meeting,.breakTime,.relax],id:\.self) { kind in
                         Button { app.begin(kind) } label:{
-                            Label(kind.rawValue,systemImage:kind.icon).frame(maxWidth:.infinity).frame(height:31)
+                            Label(kind.rawValue.daymintLocalized,systemImage:kind.icon).frame(maxWidth:.infinity).frame(height:31)
                                 .background(palette.moss.opacity(0.085),in:Capsule())
-                        }.buttonStyle(.plain).help(pay.state == "计薪中" ? activityHint(kind) : "计薪时段才可开始")
+                        }.buttonStyle(.plain).help(pay.state == "计薪中" ? activityHint(kind) : dm("计薪时段才可开始"))
                         .disabled(pay.state != "计薪中")
                     }
                 }
@@ -65,10 +65,10 @@ struct MomentRow:View {
 
     private func activityHint(_ kind:Activity) -> String {
         switch kind {
-        case .meeting: return "记录会议时间"
-        case .breakTime: return "记录刷手机、看网页等片刻闲暇"
-        case .relax: return "记录闭眼、发呆等短暂休息"
-        case .extra: return "记录无偿加班时间"
+        case .meeting: return dm("记录会议时间")
+        case .breakTime: return dm("记录刷手机、看网页等片刻闲暇")
+        case .relax: return dm("记录闭眼、发呆等短暂休息")
+        case .extra: return dm("记录无偿加班时间")
         }
     }
 }

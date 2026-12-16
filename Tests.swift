@@ -237,6 +237,11 @@ import Foundation
  let savedSettings = try! JSONEncoder().encode(settings)
  assert(try! JSONDecoder().decode(Effects.self,from:savedSettings) == settings)
  assert(settings.cues.contains(.payout))
+ assert(daymintText("设置",language:.english) == "Settings")
+ assert(daymintText("设置",language:.chinese) == "设置")
+ assert(daymintText("再上 {} 天，休 {} 天",language:.english,arguments:[3,2]) == "Work 3 days, off 2")
+ assert(daymintText("再上 {} 天，休 {} 天",language:.chinese,arguments:[3,2]) == "再上 3 天，休 2 天")
+ assert(daymintText("648 充值",language:.english) == "¥648 top-up")
  print("All checks passed")
  }
 }
